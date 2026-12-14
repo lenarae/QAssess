@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowRight, ClipboardList, Layers3, LogOut, ShieldCheck, UsersRound } from "lucide-react";
+import { ArrowRight, LogOut, Moon, ShieldCheck, Sun } from "lucide-react";
 import logo from "./assets/quadrant-logo.png";
 import StaffRecords from "./StaffRecords";
 import ExamManagement from "./exams/ExamManagement";
@@ -10,8 +10,10 @@ import type { EvaluationPermissions } from "./evaluation/evaluationApi";
 import type { ExamPermissions } from "./exams/examApi";
 import QuestionBank from "./questions/QuestionBank";
 import type { QuestionPermissions } from "./questions/questionApi";
+import StaffHome from "./StaffHome";
+import "./staffTheme.css";
 
-type Dashboard = {
+export type Dashboard = {
   candidate_count: number | null;
   category_count: number | null;
   csrf_token: string;
@@ -30,8 +32,18 @@ const isReporting = /^\/admin\/reporting\/?$/.test(window.location.pathname);
 const records = /^\/admin\/(candidates|categories)\/?$/.exec(window.location.pathname)?.[1] as "candidates" | "categories" | undefined;
 const isModule = isQuestionBank || isExamManagement || isInvitationManagement || isEvaluation || isReporting || !!records;
 const signInUrl = "/django-admin/login/?next=" + encodeURIComponent(isModule ? window.location.pathname + window.location.search : "/admin/");
+const pageTitle = records === "candidates" ? "Candidates" : records === "categories" ? "Categories"
+  : isReporting ? "Analytics and Results" : isEvaluation ? "Evaluation" : isInvitationManagement ? "Invitation Management"
+  : isExamManagement ? "Exam Management" : isQuestionBank ? "Question Bank" : "Staff portal";
 
 export default function StaffPortal() {
+  const [theme, setTheme] = useState<"light" | "dark">(() => {
+    try {
+      const saved = localStorage.getItem("qassess-staff-theme");
+      if (saved === "light" || saved === "dark") return saved;
+    } catch { /* The switch still works when storage is unavailable. */ }
+    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  });
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [status, setStatus] = useState<"loading" | "signed-out" | "ready" | "error">("loading");
   const [signingOut, setSigningOut] = useState(false);
@@ -80,13 +92,14 @@ export default function StaffPortal() {
     }
   }
 
-  const items = [
-    { title: "Candidates", count: dashboard?.candidate_count, icon: UsersRound, href: "/admin/candidates/" },
-    { title: "Categories", count: dashboard?.category_count, icon: Layers3, href: "/admin/categories/" },
-  ].filter(item => item.count != null);
+  function toggleTheme() {
+    const next = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    try { localStorage.setItem("qassess-staff-theme", next); } catch { /* Optional persistence. */ }
+  }
 
   return (
-    <main className="page-shell">
+    <main className="page-shell staff-shell" data-theme={theme}>
       <header className="topbar staff-topbar">
         <a className="brand" href="/admin/" aria-label="QAssess staff home">
           <img className="brand-mark" src={logo} alt="" />
@@ -97,6 +110,10 @@ export default function StaffPortal() {
         </a>
         <nav className="header-links" aria-label="Portals">
           <a href="/">Candidate portal</a>
+          <button type="button" className="secondary-button staff-action" aria-pressed={theme === "dark"} onClick={toggleTheme}>
+            {theme === "dark" ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
+            {theme === "dark" ? "Light mode" : "Dark mode"}
+          </button>
           {dashboard && (
             <button className="secondary-button staff-action" onClick={signOut} disabled={signingOut}>
               <LogOut size={16} aria-hidden="true" /> {signingOut ? "Signing out…" : "Sign out"}
@@ -107,8 +124,11 @@ export default function StaffPortal() {
 
       <section className={isModule ? "staff-content staff-question-content" : "staff-content"}
         aria-labelledby="staff-title" aria-busy={status === "loading"}>
-        {status === "ready" && isModule && <a className="staff-admin-link" href="/admin/">Staff portal</a>}
-        <h1 id="staff-title">{records === "candidates" ? "Candidates" : records === "categories" ? "Categories" : isReporting ? "Analytics and Results" : isEvaluation ? "Evaluation" : isInvitationManagement ? "Invitation Management" : isExamManagement ? "Exam Management" : isQuestionBank ? "Question Bank" : "Staff portal"}</h1>
+        <nav className="staff-breadcrumb" aria-label="Breadcrumb">
+          {isModule ? <><a href="/admin/">Staff portal</a><span aria-hidden="true">/</span><span aria-current="page">{pageTitle}</span></>
+            : <span aria-current="page">Staff portal</span>}
+        </nav>
+        <h1 id="staff-title">{pageTitle}</h1>
         {error && <p className="form-error" role="alert">{error}</p>}
         {status === "loading" && <p role="status">Loading staff portal…</p>}
         {status === "error" && (
@@ -154,60 +174,7 @@ export default function StaffPortal() {
             ? <StaffRecords kind={records} />
             : <p>Your account does not have permission to view {records}.</p>
         )}
-        {status === "ready" && !isModule && dashboard && (
-          <>
-            {!items.length && !dashboard.question_permissions.view && !dashboard.question_permissions.add &&
-              !dashboard.exam_permissions?.view && !dashboard.exam_permissions?.add &&
-              !Object.values(dashboard.invitation_permissions ?? {}).some(Boolean) && !dashboard.evaluation_permissions?.view &&
-              !dashboard.reporting_permissions?.view && (
-              <p>Your account has no access to staff records.</p>
-            )}
-            <div className="staff-cards">
-              {items.map(({ title, count, icon: Icon, href }) => (
-                <a className="staff-card staff-records" key={title} href={href}>
-                  <span className="staff-icon"><Icon size={24} aria-hidden="true" /></span>
-                  <span className="staff-record-copy"><strong>{title}</strong><span>{count}</span></span>
-                  <ArrowRight size={20} aria-hidden="true" />
-                </a>
-              ))}
-              {(dashboard?.question_permissions.view || dashboard?.question_permissions.add) && (
-                <a className="staff-card staff-records" href="/admin/questions/">
-                  <span className="staff-icon"><Layers3 size={24} aria-hidden="true" /></span>
-                  <span className="staff-record-copy"><strong>Question Bank</strong></span>
-                  <ArrowRight size={20} aria-hidden="true" />
-                </a>
-              )}
-              {(dashboard.exam_permissions?.view || dashboard.exam_permissions?.add) && (
-                <a className="staff-card staff-records" href="/admin/exams/">
-                  <span className="staff-icon"><ClipboardList size={24} aria-hidden="true" /></span>
-                  <span className="staff-record-copy"><strong>Exam Management</strong></span>
-                  <ArrowRight size={20} aria-hidden="true" />
-                </a>
-              )}
-              {Object.values(dashboard.invitation_permissions ?? {}).some(Boolean) && (
-                <a className="staff-card staff-records" href="/admin/invitations/">
-                  <span className="staff-icon"><ClipboardList size={24} aria-hidden="true" /></span>
-                  <span className="staff-record-copy"><strong>Invitation Management</strong></span>
-                  <ArrowRight size={20} aria-hidden="true" />
-                </a>
-              )}
-              {dashboard.evaluation_permissions?.view && (
-                <a className="staff-card staff-records" href="/admin/evaluations/">
-                  <span className="staff-icon"><ClipboardList size={24} aria-hidden="true" /></span>
-                  <span className="staff-record-copy"><strong>Evaluation</strong></span>
-                  <ArrowRight size={20} aria-hidden="true" />
-                </a>
-              )}
-              {dashboard.reporting_permissions?.view && (
-                <a className="staff-card staff-records" href="/admin/reporting/">
-                  <span className="staff-icon"><ClipboardList size={24} aria-hidden="true" /></span>
-                  <span className="staff-record-copy"><strong>Analytics and Results</strong></span>
-                  <ArrowRight size={20} aria-hidden="true" />
-                </a>
-              )}
-            </div>
-          </>
-        )}
+        {status === "ready" && !isModule && dashboard && <StaffHome dashboard={dashboard} />}
       </section>
       <footer className="footer"><span>© {new Date().getFullYear()} Quadrant IT Services</span></footer>
     </main>

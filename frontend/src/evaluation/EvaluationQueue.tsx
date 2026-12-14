@@ -76,8 +76,11 @@ export default function EvaluationQueue({ csrf, permissions }: { csrf: string; p
       onBack={() => { setDetail(null); setNotice(""); setReload(value => value + 1); }}
       onSaved={(updated, text) => { setDetail(updated); setNotice(text); }} /> : <>
       {counts && <section className="question-summary" aria-label="Evaluation totals">
-        <div className="question-grid">{(Object.keys(countLabels) as (keyof Counts)[]).map(key =>
-          <div key={key} className="staff-card question-summary-card"><strong>{countLabels[key]}</strong><span>{counts[key]}</span></div>,
+        <div className="question-grid staff-metrics">{(Object.keys(countLabels) as (keyof Counts)[]).map(key =>
+          <div key={key} className="staff-card question-summary-card"
+            data-tone={key === "completed" ? "positive" : key === "awaiting_manual" ? "warning" : key === "in_progress" ? "info" : undefined}>
+            <strong>{countLabels[key]}</strong><span>{counts[key]}</span>
+          </div>,
         )}</div>
       </section>}
       <section className="staff-card question-panel">
@@ -112,7 +115,9 @@ export default function EvaluationQueue({ csrf, permissions }: { csrf: string; p
             <tbody>{rows.results.map(row => <tr key={row.id}>
               <td>{row.candidate}<br />{row.employee_id}</td><td>{row.exam}</td><td>{row.category}</td>
               <td><time dateTime={row.submitted_at}>{dateLabel(row.submitted_at)}</time></td>
-              <td>{evaluationStatuses[row.status]}</td><td>{row.evaluated_questions} / {row.total_questions}</td>
+              <td><span className="staff-status" data-tone={row.status === "completed" ? "positive" : row.status === "awaiting_manual" ? "warning" : "info"}>
+                {evaluationStatuses[row.status]}
+              </span></td><td>{row.evaluated_questions} / {row.total_questions}</td>
               <td><button className="secondary-button" disabled={busy} onClick={() => void review(row.id)}>Review attempt</button></td>
             </tr>)}</tbody>
           </table></div>

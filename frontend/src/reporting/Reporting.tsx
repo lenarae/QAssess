@@ -60,22 +60,28 @@ function Table({ rows, columns, action }: { rows: Row[]; columns: string[]; acti
 
 function OverviewPanels({ data }: { data: Overview }) {
   const trend = data.trend;
+  const headlineMetrics = new Set(["registered", "candidates", "published", "average", "pass_rate"]);
   const points = trend.map((row, index) =>
     `${trend.length === 1 ? 300 : 36 + index * 528 / (trend.length - 1)},${164 - Number(row.average) * 1.4}`);
   return <>
-    <section className="question-summary" aria-label="Analytics totals"><div className="question-grid">
-      {stats.map(([key, title]) => <div className="staff-card question-summary-card" key={key}>
+    <section className="question-summary" aria-label="Analytics totals"><div className="question-grid staff-metrics">
+      {stats.filter(([key]) => headlineMetrics.has(key)).map(([key, title]) => <div className="staff-card question-summary-card" key={key}>
         <strong>{title}</strong><span>{display(key, data[key])}</span>
       </div>)}
     </div></section>
-    <section className="staff-card question-panel"><h2>Category comparison</h2>
+    <div className="staff-overview-grid">
+    <section className="staff-card question-panel"><h2>Category performance comparison</h2>
       {data.categories.map(row => <div className="report-bar" key={String(row.category)}>
         <span>{row.category}</span><meter min={0} max={100} value={Number(row.pass_rate ?? 0)}
           aria-label={`${row.category} pass rate`} /><strong>{display("pass_rate", row.pass_rate)}</strong>
       </div>)}
       <Table rows={data.categories} columns={["category", "registered", "candidates", "started", "finalized", "average", "pass_rate", "fail_rate", "pending"]} />
     </section>
-    <section className="staff-card question-panel"><h2>Finalized score trend</h2>
+    <section className="staff-card question-panel"><h2>Assessment insights</h2>
+      <dl className="staff-mini-stats">{stats.filter(([key]) => !headlineMetrics.has(key)).map(([key, title]) => (
+        <div key={key}><dt>{title}</dt><dd>{display(key, data[key])}</dd></div>
+      ))}</dl>
+      <h2>Finalized score trend</h2>
       {!trend.length ? <p>No finalized scores for this period.</p> : <>
         <svg viewBox="0 0 600 185" className="report-trend" role="img" aria-label="Average finalized percentage by attempt start date">
           {[0, 50, 100].map(value => <g key={value}>
@@ -92,6 +98,7 @@ function OverviewPanels({ data }: { data: Overview }) {
         <details><summary>View trend data</summary><Table rows={trend} columns={["day", "average", "finalized"]} /></details>
       </>}
     </section>
+    </div>
   </>;
 }
 
@@ -203,7 +210,7 @@ export default function Reporting({ csrf, permissions }: { csrf: string; permiss
   const candidate = data && "candidate" in data ? data.candidate : null;
   const version = data && "exam" in data ? data.exam : null;
   return <div className="question-bank">
-    <nav className="question-actions" aria-label="Reporting sections">{Object.entries(tabs).map(([key, title]) =>
+    <nav className="question-actions staff-tabs" aria-label="Reporting sections">{Object.entries(tabs).map(([key, title]) =>
       <button key={key} className="secondary-button" aria-current={tab === key ? "page" : undefined} onClick={() => {
         setTab(key as Tab); setDetail(null); setReturnDetail(null); setPage(1); setFormat("csv");
         setKind(({ overview: "category", exams: "exam", candidates: "candidate", questions: "question", results: "candidate" })[key as Tab]);

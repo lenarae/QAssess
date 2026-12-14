@@ -119,8 +119,17 @@ export default function InvitationManagement({ csrf, permissions }: {
   return <div className="question-bank">
     {error && <p role="alert" className="form-error">{error}</p>}
     {notice && <p role="status" className="question-notice">{notice}</p>}
+    {invitations && <section className="question-grid staff-metrics" aria-label="Invitation totals">
+      <div className="staff-card question-summary-card"><strong>Total invitations</strong><span>{invitations.count}</span></div>
+      {challenges && <div className="staff-card question-summary-card" data-tone="warning">
+        <strong>Pending verification requests</strong><span>{challenges.count}</span>
+      </div>}
+      <div className="staff-card question-summary-card"><strong>Invitation method</strong>
+        <span>{enabled ? "Email and links" : "Shareable links"}</span>
+      </div>
+    </section>}
     {permissions.add && <section className="staff-card question-panel">
-      <h2>Add recipient</h2>
+      <h2>Issue assessment invitation</h2>
       <p>{enabled ? "Email delivery is configured. Mail server acceptance is shown as unconfirmed delivery." : "Email delivery is unavailable. Copy the invitation link and share the verification code separately."}</p>
       <form className="question-fields" onSubmit={add}>
         <div className="question-grid">
@@ -140,22 +149,30 @@ export default function InvitationManagement({ csrf, permissions }: {
     {permissions.view && <section className="staff-card question-panel"><h2>Invitations</h2>
       {!invitations && <p role="status">Loading invitations…</p>}
       {invitations && !invitations.count && <p>No invitations found.</p>}
-      {invitations && <ul className="exam-question-list">{invitations.results.map(invitation => <li key={invitation.id}>
-        <div><strong>{invitation.email}</strong>
-          <span>Exam {invitation.exam} · Version {invitation.version} · {invitation.status}</span>
-          <span>{invitation.attempts_used} used · {invitation.max_attempts - invitation.attempts_used} remaining · Expires {dateLabel(invitation.expires_at)}</span>
-          <span>{invitation.delivery_state.replace(/_/g, " ")}</span>
-          {links[invitation.id] && <div className="question-actions">
-            <input aria-label="Invitation link" readOnly value={links[invitation.id]} />
-            <button className="secondary-button" onClick={() => void copy(links[invitation.id])}>Copy link</button>
-          </div>}
-        </div>
-        {permissions.change && invitation.status !== "revoked" && <div className="question-actions">
-          <button className="secondary-button" disabled={busy} onClick={() => void action(invitation, "reissue")}>Reissue</button>
-          {enabled && <button className="secondary-button" disabled={busy || invitation.status === "expired"} onClick={() => void action(invitation, "resend")}>Resend email</button>}
-          <button className="secondary-button question-delete" disabled={busy} onClick={() => void action(invitation, "revoke")}>Revoke</button>
-        </div>}
-      </li>)}</ul>}
+      {invitations && invitations.results.length > 0 && <div className="question-table-wrap">
+        <table className="question-table">
+          <thead><tr>{["Recipient", "Exam", "Expires", "Attempts", "Status", "Actions"].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead>
+          <tbody>{invitations.results.map(invitation => <tr key={invitation.id}>
+            <td>{invitation.email}
+              {links[invitation.id] && <div className="question-actions">
+                <input aria-label="Invitation link" readOnly value={links[invitation.id]} />
+                <button className="secondary-button" onClick={() => void copy(links[invitation.id])}>Copy link</button>
+              </div>}
+            </td>
+            <td>{invitation.exam} / v{invitation.version}</td>
+            <td><time dateTime={invitation.expires_at}>{dateLabel(invitation.expires_at)}</time></td>
+            <td>{invitation.attempts_used} / {invitation.max_attempts}</td>
+            <td><span className="staff-status" data-tone={invitation.status === "completed" ? "positive" : invitation.status === "pending" ? "warning" : "neutral"}>
+              {invitation.status.replace(/_/g, " ")}
+            </span><small className="staff-subtext">{invitation.delivery_state.replace(/_/g, " ")}</small></td>
+            <td>{permissions.change && invitation.status !== "revoked" && <div className="question-actions">
+              <button className="secondary-button" disabled={busy} onClick={() => void action(invitation, "reissue")}>Reissue</button>
+              {enabled && <button className="secondary-button" disabled={busy || invitation.status === "expired"} onClick={() => void action(invitation, "resend")}>Resend email</button>}
+              <button className="secondary-button question-delete" disabled={busy} onClick={() => void action(invitation, "revoke")}>Revoke</button>
+            </div>}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>}
       {invitations && (invitations.previous || invitations.next) && <div className="question-actions">
         <button className="secondary-button" disabled={!invitations.previous} onClick={() => setPage(page - 1)}>Previous invitations</button>
         <button className="secondary-button" disabled={!invitations.next} onClick={() => setPage(page + 1)}>Next invitations</button>

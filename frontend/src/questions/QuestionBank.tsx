@@ -162,23 +162,35 @@ export default function QuestionBank({ csrfToken, permissions }: {
     </div>}
 
     {screen.type === "list" && <>
-      {permissions.add && <div className="question-actions">
-        <button className="staff-primary" disabled={!categories.length} onClick={() => { setNotice(""); show({ type: "create" }); }}>Create question</button>
-        <button className="secondary-button" onClick={() => { setNotice(""); show({ type: "import" }); }}>Import CSV</button>
-      </div>}
+      <div className="staff-panel-toolbar">
+        {permissions.view && <nav className="question-actions staff-tabs" aria-label="Question categories">
+          {[{ code: "", label: "All categories" }, ...categories].map(category => <button
+            type="button" className="secondary-button" key={category.code} aria-pressed={filters.category === category.code}
+            onClick={() => {
+              setDraft({ ...draft, category: category.code });
+              setFilters({ ...filters, category: category.code });
+              setPage(1);
+            }}>
+            {category.code || category.label}{category.code && summary ? ` (${summary.by_category[category.code] ?? 0})` : ""}
+          </button>)}
+        </nav>}
+        {permissions.add && <div className="question-actions">
+          <button className="staff-primary" disabled={!categories.length} onClick={() => { setNotice(""); show({ type: "create" }); }}>Create question</button>
+          <button className="secondary-button" onClick={() => { setNotice(""); show({ type: "import" }); }}>Import CSV</button>
+        </div>}
+      </div>
       {categoriesError && <p className="form-error" role="alert">Categories could not be loaded. {categoriesError}</p>}
       {!permissions.view && <p>Your account does not have Question Bank viewing permission.</p>}
       {permissions.view && <>
         {summary && <section className="question-summary" aria-label="Question Bank totals">
-          <div className="question-grid">
-            {Object.entries({ Total: summary.total, Active: summary.active, Inactive: summary.inactive }).map(([label, value]) =>
-              <div className="staff-card question-summary-card" key={label}><strong>{label}</strong><span>{value}</span></div>,
-            )}
-          </div>
-          <div className="question-grid question-breakdowns">
-            <Breakdown heading="By category" choices={categories.map(category => [category.code, category.code])} counts={summary.by_category} />
-            <Breakdown heading="By type" choices={Object.entries(QUESTION_TYPES)} counts={summary.by_type} />
-            <Breakdown heading="By difficulty" choices={Object.entries(DIFFICULTIES)} counts={summary.by_difficulty} />
+          <div className="question-grid staff-metrics">
+            <div className="staff-card question-summary-card">
+              <strong>Total questions</strong><span>{summary.total}</span>
+              {summary.total > 0 && <meter min={0} max={summary.total} value={summary.active} aria-label="Active question share" />}
+              <small>{summary.active} active / {summary.inactive} inactive</small>
+            </div>
+            <Breakdown heading="Question types" choices={Object.entries(QUESTION_TYPES)} counts={summary.by_type} />
+            <Breakdown heading="Difficulty balance" choices={Object.entries(DIFFICULTIES)} counts={summary.by_difficulty} />
           </div>
         </section>}
         {summaryError && <p className="form-error" role="alert">Totals could not be loaded. {summaryError}</p>}
@@ -228,7 +240,7 @@ export default function QuestionBank({ csrfToken, permissions }: {
                   <td>{question.text.length > 100 ? question.text.slice(0, 100) + "…" : question.text}</td>
                   <td>{question.category}</td><td>{QUESTION_TYPES[question.question_type]}</td>
                   <td>{DIFFICULTIES[question.difficulty]}</td><td>{question.marks}</td>
-                  <td>{question.is_active ? "Active" : "Inactive"}{question.is_demo && <> · <strong>DEMO</strong></>}</td>
+                  <td><span className="staff-status" data-tone={question.is_active ? "positive" : "neutral"}>{question.is_active ? "Active" : "Inactive"}</span>{question.is_demo && <> · <strong>DEMO</strong></>}</td>
                   <td><time dateTime={question.created_at}>{new Date(question.created_at).toLocaleDateString()}</time></td>
                   <td><div className="question-actions">
                     <button className="secondary-button" disabled={busy} onClick={() => void openQuestion(question.id, "preview")}>View</button>
