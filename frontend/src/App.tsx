@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { ArrowRight, UserRound, IdCard, Mail, ShieldCheck, ChartNoAxesColumnIncreasing, Zap, ChevronDown, CheckCircle2 } from "lucide-react";
+import { ArrowRight, UserRound, IdCard, Mail, ShieldCheck, ChartNoAxesColumnIncreasing, Zap, ChevronDown } from "lucide-react";
 import logo from "./assets/quadrant-logo.png";
 
 type Category = { code: string; label: string };
@@ -16,7 +16,6 @@ export default function App() {
   const [employeeId, setEmployeeId] = useState("");
   const [email, setEmail] = useState("");
   const [assessment, setAssessment] = useState("");
-  const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [categories, setCategories] = useState<Category[]>([]);
@@ -82,11 +81,7 @@ export default function App() {
         return;
       }
       if (!response.ok) throw new Error("Registration request failed");
-      setName("");
-      setEmployeeId("");
-      setEmail("");
-      setAssessment("");
-      setSubmitted(true);
+      window.location.assign("/assessment/");
     } catch {
       setError("Registration could not be sent. Please try again.");
     } finally {
@@ -143,7 +138,6 @@ export default function App() {
         </aside>
 
         <section className="form-card" aria-labelledby="form-title">
-          {!submitted ? <>
             <div className="form-heading">
               <span className="form-kicker">CANDIDATE PORTAL</span>
               <h2 id="form-title">Welcome to QAssess</h2>
@@ -194,11 +188,6 @@ export default function App() {
               <p className="form-note">Your details will be used to identify your assessment attempt.</p>
             </fieldset>
             </form>
-          </> : <div className="success-state">
-            <span className="success-icon"><CheckCircle2 size={30} /></span>
-              <h2 id="form-title" role="status">Registration received</h2>
-              <p className="success-copy">You can close this page.</p>
-          </div>}
         </section>
       </section>
 
