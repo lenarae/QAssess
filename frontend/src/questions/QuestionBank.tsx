@@ -19,8 +19,8 @@ export default function QuestionBank({ csrfToken, permissions }: {
   const [categoriesError, setCategoriesError] = useState("");
   const [summary, setSummary] = useState<BankSummary | null>(null);
   const [summaryError, setSummaryError] = useState("");
-  const [draft, setDraft] = useState(listFilters);
-  const [filters, setFilters] = useState(listFilters);
+  const [draft, setDraft] = useState(() => ({ ...listFilters, search: new URLSearchParams(location.search).get("search") ?? "" }));
+  const [filters, setFilters] = useState(draft);
   const [page, setPage] = useState(1);
   const [list, setList] = useState<QuestionPage | null>(null);
   const [loading, setLoading] = useState(true);

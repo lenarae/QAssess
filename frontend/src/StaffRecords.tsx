@@ -20,8 +20,8 @@ type CandidatePage = {
 
 export default function StaffRecords({ kind }: { kind: "candidates" | "categories" }) {
   const candidates = kind === "candidates";
-  const [draft, setDraft] = useState("");
-  const [search, setSearch] = useState("");
+  const [draft, setDraft] = useState(() => new URLSearchParams(location.search).get("search") ?? "");
+  const [search, setSearch] = useState(draft);
   const [page, setPage] = useState(1);
   const [records, setRecords] = useState<CandidatePage | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);

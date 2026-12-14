@@ -138,6 +138,21 @@ class DeliveryTests(APITestCase):
         self.assertEqual(other_client.get(f"/api/delivery/attempts/{payload['id']}/").status_code, 404)
         self.assertEqual(self.candidate.get("/api/staff/invitations/").status_code, 403)
 
+    def test_tab_events_are_deduplicated_and_only_visible_to_staff(self):
+        self.assertEqual(self.post("session/open/", self.identity).status_code, 200)
+        started = self.begin(self.open_exam)
+        attempt_id = started.data["id"]
+        url = f"/api/delivery/attempts/{attempt_id}/"
+        event_id = str(uuid4())
+        for _ in range(2):
+            response = self.candidate.patch(url, {"tab_events": [event_id]}, format="json", HTTP_X_CSRFTOKEN=self.csrf)
+            self.assertEqual(response.status_code, 200)
+            self.assertNotIn("tab_events", response.data)
+        self.assertEqual(self.post(f"attempts/{attempt_id}/", {}).status_code, 200)
+        detail = self.staff.get(f"/api/staff/evaluations/{attempt_id}/")
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(len(detail.data["tab_switches"]), 1)
+
     def test_invitation_token_restriction_rotation_and_pinned_version(self):
         created = self.invitation()
         another = self.invitation()

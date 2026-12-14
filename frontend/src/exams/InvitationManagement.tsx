@@ -11,8 +11,8 @@ type Challenge = { id: string; employee_id: string; email: string; expires_at: s
 const url = "/api/staff/invitations/";
 const examParam = new URLSearchParams(window.location.search).get("exam");
 
-export default function InvitationManagement({ csrf, permissions }: {
-  csrf: string; permissions: InvitationPermissions;
+export default function InvitationManagement({ csrf, permissions, canViewCandidates }: {
+  csrf: string; permissions: InvitationPermissions; canViewCandidates: boolean;
 }) {
   const [invitations, setInvitations] = useState<Page<Invitation> | null>(null);
   const [challenges, setChallenges] = useState<Page<Challenge> | null>(null);
@@ -24,7 +24,35 @@ export default function InvitationManagement({ csrf, permissions }: {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [links, setLinks] = useState<Record<number, string>>({});
-  const [code, setCode] = useState("");
+  const [issuedCode, setIssuedCode] = useState<{ code: string; expires_at: string; invitation: number | null }>();
+  const [examSearch, setExamSearch] = useState("");
+  const [selectedExam, setSelectedExam] = useState(examParam ?? "");
+  const [examChoices, setExamChoices] = useState<{ id: number; title: string }[]>([]);
+  const [candidateSearch, setCandidateSearch] = useState("");
+  const [candidateChoices, setCandidateChoices] = useState<{ id: number; name: string; employee_id: string; email: string }[]>([]);
+  const [recipient, setRecipient] = useState("");
+  const [selectedCandidate, setSelectedCandidate] = useState("");
+
+  useEffect(() => {
+    if (!permissions.add) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      request<typeof examChoices>(`${url}eligible-exams/?${new URLSearchParams({ search: examSearch })}`, { signal: controller.signal })
+        .then(setExamChoices).catch(failure => { if (!controller.signal.aborted) setError(message(failure)); });
+    }, 250);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [permissions.add, examSearch]);
+
+  useEffect(() => {
+    if (!permissions.add || !canViewCandidates || !candidateSearch.trim()) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      request<{ results: typeof candidateChoices }>(`/api/staff/candidates/?${new URLSearchParams({ search: candidateSearch })}`,
+        { signal: controller.signal }).then(data => setCandidateChoices(data.results))
+        .catch(failure => { if (!controller.signal.aborted) setError(message(failure)); });
+    }, 250);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [permissions.add, canViewCandidates, candidateSearch]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -70,6 +98,9 @@ export default function InvitationManagement({ csrf, permissions }: {
       setNotice("Invitation created. Copy the link from this page.");
       setReload(value => value + 1);
       form.reset();
+      setRecipient("");
+      setSelectedExam(examParam ?? "");
+      setSelectedCandidate("");
     } catch (failure) { setError(message(failure)); }
     finally { setBusy(false); }
   }
@@ -86,6 +117,7 @@ export default function InvitationManagement({ csrf, permissions }: {
     setNotice("");
     try {
       const result = await perform<Invitation>(`${invitation.id}/${name}/`, expiry ? { expires_at: expiry } : {});
+      if (issuedCode?.invitation === invitation.id) setIssuedCode(undefined);
       setLinks(previous => {
         const next = { ...previous };
         if (result.link) next[invitation.id] = result.link;
@@ -100,13 +132,13 @@ export default function InvitationManagement({ csrf, permissions }: {
   }
 
   async function issue(challenge: Challenge) {
-    if (busy || !window.confirm(`Confirm you independently verified ${challenge.email}. Share the code separately from the invitation link.`)) return;
+    if (busy || !window.confirm(`Confirm you independently verified ${challenge.email}.`)) return;
     setBusy(true);
-    setCode("");
+    setIssuedCode(undefined);
     setError("");
     try {
-      const result = await perform<{ code: string }>(`challenges/${challenge.id}/issue/`, { identity_checked: true });
-      setCode(result.code);
+      const result = await perform<{ code: string; expires_at: string }>(`challenges/${challenge.id}/issue/`, { identity_checked: true });
+      setIssuedCode({ ...result, invitation: challenge.invitation });
     } catch (failure) { setError(message(failure)); }
     finally { setBusy(false); }
   }
@@ -130,12 +162,28 @@ export default function InvitationManagement({ csrf, permissions }: {
     </section>}
     {permissions.add && <section className="staff-card question-panel">
       <h2>Issue assessment invitation</h2>
-      <p>{enabled ? "Email delivery is configured. Mail server acceptance is shown as unconfirmed delivery." : "Email delivery is unavailable. Copy the invitation link and share the verification code separately."}</p>
+      <p>{enabled ? "Email delivery is configured. Mail server acceptance is shown as unconfirmed delivery." : "Share the link so the recipient can request a verification code."}</p>
       <form className="question-fields" onSubmit={add}>
         <div className="question-grid">
-          <label>Exam ID<input type="number" name="exam" required min="1" defaultValue={examParam ?? ""} /></label>
-          <label>Recipient email<input type="email" name="email" required maxLength={254} /></label>
-          <label>Registered candidate ID (optional)<input type="number" name="candidate" min="1" /></label>
+          <label>Search published exams<input type="search" value={examSearch} onChange={e => setExamSearch(e.target.value)} /></label>
+          <label>Exam<select name="exam" required value={selectedExam} onChange={event => setSelectedExam(event.target.value)}>
+            <option value="">Choose an exam</option>
+            {examChoices.map(exam => <option key={exam.id} value={exam.id}>{exam.title}</option>)}
+          </select></label>
+          {canViewCandidates && <>
+            <label>Search registered candidates<input type="search" value={candidateSearch}
+              onChange={e => { setCandidateChoices([]); setSelectedCandidate(""); setCandidateSearch(e.target.value); }} /></label>
+            <label>Registered candidate (optional)<select name="candidate" value={selectedCandidate} onChange={event => {
+              setSelectedCandidate(event.target.value);
+              const match = candidateChoices.find(item => item.id === Number(event.target.value));
+              if (match) setRecipient(match.email);
+            }}><option value="">Enter recipient email</option>
+              {candidateChoices.map(candidate => <option key={candidate.id} value={candidate.id}>
+                {candidate.name} ({candidate.employee_id})
+              </option>)}</select></label>
+          </>}
+          <label>Recipient email<input type="email" name="email" required maxLength={254} value={recipient}
+            onChange={e => setRecipient(e.target.value)} /></label>
           <label>Expiry<input type="datetime-local" name="expires_at" required /></label>
           <label>Maximum attempts<input type="number" name="max_attempts" min="1" required defaultValue="1" /></label>
         </div>
@@ -182,7 +230,14 @@ export default function InvitationManagement({ csrf, permissions }: {
       <h2>Candidate verification requests</h2>
       <button className="secondary-button" onClick={() => setReload(value => value + 1)}>Refresh verification requests</button>
       {!challenges?.count && <p>No pending requests.</p>}
-      {code && <p role="status">Verification code: <strong>{code}</strong></p>}
+      {issuedCode && <div className="question-actions">
+        <p role="status">Verification code: <strong>{issuedCode.code}</strong> · Expires {dateLabel(issuedCode.expires_at)}</p>
+        {issuedCode.invitation !== null && links[issuedCode.invitation] && <button type="button" className="secondary-button"
+          onClick={() => {
+            if (Date.parse(issuedCode.expires_at) <= Date.now()) { setError("This verification code expired."); return; }
+            void copy(`QAssess invitation\n${links[issuedCode.invitation!]}\nVerification code: ${issuedCode.code}\nCode expires: ${dateLabel(issuedCode.expires_at)}`);
+          }}>Copy Invite + Code</button>}
+      </div>}
       <ul className="exam-question-list">{challenges?.results.map(challenge => <li key={challenge.id}>
         <div><strong>{challenge.email}</strong><span>{challenge.employee_id} · Request {challenge.id}</span></div>
         <button className="secondary-button" disabled={busy} onClick={() => void issue(challenge)}>Issue verification code</button>

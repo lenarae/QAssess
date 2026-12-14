@@ -150,6 +150,22 @@ class StaffAdminTests(TestCase):
         self.assertEqual(client.post(logout_url, HTTP_X_CSRFTOKEN=token).status_code, 204)
         self.assertEqual(client.get(dashboard_url).status_code, 403)
 
+    def test_staff_updates_own_preferences_and_category_permissions(self):
+        url = "/api/staff/settings/"
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.client.force_login(self.staff)
+        data = {
+            "first_name": "Reviewer", "last_name": "", "email": "reviewer@example.org",
+            "departments": ["EDI"], "evaluation_alerts": False, "invitation_alerts": True,
+        }
+        self.assertEqual(self.client.patch(url, data, content_type="application/json").status_code, 200)
+        self.assertEqual(self.client.get(url).json()["departments"], ["EDI"])
+        self.assertEqual(self.client.get("/api/staff/alerts/").json(), [])
+        category_url = "/api/staff/categories/create/"
+        self.assertEqual(self.client.post(category_url, {"code": "QA", "label": "Quality"}).status_code, 403)
+        self.staff.user_permissions.add(Permission.objects.get(codename="add_category"))
+        self.assertEqual(self.client.post(category_url, {"code": "QA", "label": "Quality"}).status_code, 201)
+
     def test_staff_login_checks_csrf_and_grants_read_only_access(self):
         self.staff.user_permissions.add(Permission.objects.get(codename="view_candidate"))
         client = Client(enforce_csrf_checks=True)

@@ -1,14 +1,16 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { ArrowRight, CalendarDays, ClipboardList, Layers3, ListChecks, Mail, UsersRound } from "lucide-react";
+import { ArrowRight, BarChart3, CalendarDays, ClipboardList, ListChecks, Mail, UsersRound } from "lucide-react";
 import type { Dashboard } from "./StaffPortal";
 import { EXAM_STATUSES, examUrl, type ExamSummary, type Page } from "./exams/examApi";
-import { DIFFICULTIES, questionUrl, request, type BankSummary } from "./questions/questionApi";
+import { questionUrl, request, type BankSummary } from "./questions/questionApi";
+import StaffDepartments from "./StaffDepartments";
 
 export default function StaffHome({ dashboard }: { dashboard: Dashboard }) {
   const [questions, setQuestions] = useState<BankSummary>();
   const [exams, setExams] = useState<Page<ExamSummary>>();
   const [invitationCount, setInvitationCount] = useState<number>();
   const [pending, setPending] = useState<number>();
+  const [submitted, setSubmitted] = useState<number>();
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
   const [examError, setExamError] = useState(false);
@@ -28,6 +30,10 @@ export default function StaffHome({ dashboard }: { dashboard: Dashboard }) {
       request<{ pending: number }>("/api/staff/evaluations/summary/", { signal })
         .then(data => setPending(data.pending)).catch(() => {});
     }
+    if (dashboard.reporting_permissions.view) {
+      request<{ submitted: number }>("/api/staff/reporting/overview/", { signal })
+        .then(data => setSubmitted(data.submitted)).catch(() => {});
+    }
     return () => controller.abort();
   }, [dashboard]);
 
@@ -35,7 +41,7 @@ export default function StaffHome({ dashboard }: { dashboard: Dashboard }) {
     if (!dashboard.exam_permissions.view) return;
     const controller = new AbortController();
     setExamError(false);
-    request<Page<ExamSummary>>(examUrl + "?" + new URLSearchParams({ search }), { signal: controller.signal })
+    request<Page<ExamSummary>>(examUrl + "?" + new URLSearchParams({ search, default_departments: "1" }), { signal: controller.signal })
       .then(setExams).catch(() => { if (!controller.signal.aborted) setExamError(true); });
     return () => controller.abort();
   }, [dashboard, search]);
@@ -43,8 +49,6 @@ export default function StaffHome({ dashboard }: { dashboard: Dashboard }) {
   const cards = [
     { title: "Candidates", url: "candidates", icon: UsersRound, count: dashboard.candidate_count,
       caption: "Find registered candidates", available: dashboard.candidate_count != null },
-    { title: "Categories", url: "categories", icon: Layers3, count: dashboard.category_count,
-      caption: "View assessment categories", available: dashboard.category_count != null },
     { title: "Question Bank", url: "questions", icon: ClipboardList, count: questions?.total,
       caption: "Create, import and organize questions", available: dashboard.question_permissions.view || dashboard.question_permissions.add },
     { title: "Exam Management", url: "exams", icon: CalendarDays, count: search ? undefined : exams?.count,
@@ -53,6 +57,8 @@ export default function StaffHome({ dashboard }: { dashboard: Dashboard }) {
       caption: "Issue and manage invitation links", available: Object.values(dashboard.invitation_permissions).some(Boolean) },
     { title: "Evaluation", url: "evaluations", icon: ListChecks, count: pending,
       caption: "Review submissions and grade answers", available: dashboard.evaluation_permissions.view },
+    { title: "Analytics and Reports", url: "reporting", icon: BarChart3, count: submitted,
+      caption: "View results and download reports", available: dashboard.reporting_permissions.view },
   ].filter(card => card.available);
 
   function findExams(event: FormEvent<HTMLFormElement>) {
@@ -61,7 +67,8 @@ export default function StaffHome({ dashboard }: { dashboard: Dashboard }) {
   }
 
   return <>
-    {!cards.length && !dashboard.reporting_permissions.view && <p>Your account has no access to staff records.</p>}
+    {!cards.length && dashboard.category_count == null && !dashboard.category_permissions.add &&
+      <p>Your account has no access to staff records.</p>}
     <div className="staff-cards" aria-label="Staff modules">
       {cards.map(({ title, url, icon: Icon, caption, count }) => <a className="staff-card staff-records" key={url} href={`/admin/${url}/`}>
         <span className="staff-icon"><Icon size={20} aria-hidden="true" /></span>
@@ -71,7 +78,7 @@ export default function StaffHome({ dashboard }: { dashboard: Dashboard }) {
         <ArrowRight size={16} aria-hidden="true" />
       </a>)}
     </div>
-    {(dashboard.exam_permissions.view || questions || dashboard.reporting_permissions.view) && <div className="staff-overview-grid question-bank">
+    <div className="staff-overview-grid question-bank">
       {dashboard.exam_permissions.view && <section className="staff-card question-panel">
         <div className="staff-panel-heading"><h2>Recent exams</h2><a href="/admin/exams/">Exam Management <ArrowRight size={14} aria-hidden="true" /></a></div>
         <form className="staff-compact-form" onSubmit={findExams}>
@@ -90,18 +97,8 @@ export default function StaffHome({ dashboard }: { dashboard: Dashboard }) {
             </table>
           </div>}
       </section>}
-      {(questions || dashboard.reporting_permissions.view) && <section className="staff-card question-panel">
-        <h2>{dashboard.reporting_permissions.view ? "Analytics and performance" : "Question Bank overview"}</h2>
-        {questions && <>
-        <p><strong>{questions.total}</strong> questions</p>
-        <dl className="staff-mini-stats">{Object.entries(DIFFICULTIES).map(([key, label]) => <div key={key}>
-          <dt>{label}</dt><dd>{questions.by_difficulty[key] ?? 0}</dd>
-        </div>)}</dl>
-        </>}
-        {dashboard.reporting_permissions.view
-          ? <a className="staff-admin-link" href="/admin/reporting/">View analytics and results <ArrowRight size={14} aria-hidden="true" /></a>
-          : <a className="staff-admin-link" href="/admin/questions/">View Question Bank <ArrowRight size={14} aria-hidden="true" /></a>}
-      </section>}
-    </div>}
+      {(dashboard.category_count != null || dashboard.category_permissions.add || dashboard.category_permissions.change) &&
+        <StaffDepartments dashboard={dashboard} counts={questions?.by_category} />}
+    </div>
   </>;
 }

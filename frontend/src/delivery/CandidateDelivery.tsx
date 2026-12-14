@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import logo from "../assets/quadrant-logo.png";
 import { message, request, type Category } from "../questions/questionApi";
 import { dateLabel } from "../exams/examApi";
-import ExamSession from "./ExamSession";
+import ExamSession, { draftKey } from "./ExamSession";
 import { delivery, write, type Assessment, type Attempt, type Catalogue } from "./deliveryApi";
 import "../questions/questionBank.css";
 import "./delivery.css";
@@ -34,6 +34,7 @@ export default function CandidateDelivery() {
   async function resume(id: string) {
     const result = await request<Attempt>(`${delivery}attempts/${id}/`);
     if (result.submitted) {
+      try { sessionStorage.removeItem(draftKey(id)); } catch { /* Storage may be unavailable. */ }
       setSubmitted(true);
       setAttempt(null);
     } else {

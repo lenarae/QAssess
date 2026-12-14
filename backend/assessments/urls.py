@@ -1,7 +1,7 @@
 from django.urls import include, path
 from rest_framework.routers import SimpleRouter
 
-from . import delivery_views, views
+from . import delivery_views, staff_preferences, views
 from .exam_views import ExamViewSet
 from .evaluation_views import EvaluationViewSet
 from .invitation_views import InvitationViewSet
@@ -16,6 +16,11 @@ router.register("staff/evaluations", EvaluationViewSet, basename="staff-evaluati
 router.register("staff/reporting", ReportingViewSet, basename="staff-reporting")
 
 urlpatterns = [
+    path("staff/settings/", staff_preferences.profile),
+    path("staff/settings/credentials/", staff_preferences.credentials),
+    path("staff/alerts/", staff_preferences.alerts),
+    path("staff/categories/create/", staff_preferences.change_category),
+    path("staff/categories/<int:pk>/", staff_preferences.change_category),
     path("health/", views.health, name="health"),
     path("ready/", views.readiness, name="readiness"),
     path("categories/", views.categories, name="categories"),

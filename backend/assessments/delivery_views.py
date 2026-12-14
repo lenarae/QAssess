@@ -303,6 +303,18 @@ def attempt(request, attempt_id):
                 raise ValidationError({"answers": "Too many answers."})
             if answers:
                 save_answers(record, answers)
+            tab_events = serializers.ListField(
+                child=serializers.UUIDField(), max_length=100,
+            ).run_validation(request.data.get("tab_events", []))
+            if tab_events:
+                logged = dict(record.tab_events)
+                for event_id in tab_events:
+                    if len(logged) >= 200:
+                        break
+                    logged.setdefault(str(event_id), now.isoformat())
+                if logged != record.tab_events:
+                    record.tab_events = logged
+                    record.save(update_fields=["tab_events"])
         if request.method == "POST":
             finish_attempt(record, now, "manual")
         return Response(attempt_payload(record))

@@ -96,6 +96,11 @@ def staff_dashboard(request):
         "category_count": (
             Category.objects.count() if request.user.has_perm("assessments.view_category") else None
         ),
+        "username": request.user.get_username(),
+        "is_superuser": request.user.is_superuser,
+        "category_permissions": {
+            action: request.user.has_perm(f"assessments.{action}_category") for action in ("add", "change")
+        },
         "question_permissions": {
             action: request.user.has_perm(f"assessments.{action}_question")
             for action in ("view", "add", "change", "delete")
@@ -131,6 +136,8 @@ def staff_candidates(request):
     search = request.query_params.get("search", "").strip()[:254]
     if search:
         records = records.filter(Q(name__icontains=search) | Q(employee_id__icontains=search) | Q(email__icontains=search))
+    if category := request.query_params.get("category"):
+        records = records.filter(category__code=category)
     paginator = PageNumberPagination()
     paginator.page_size = 25
     page = paginator.paginate_queryset(records.values("id", "name", "employee_id", "email", "category__code", "created_at"), request)
@@ -143,7 +150,7 @@ def staff_candidates(request):
 def staff_categories(request):
     if not request.user.has_perm("assessments.view_category"):
         raise PermissionDenied()
-    return Response(CategorySerializer(Category.objects.all(), many=True).data)
+    return Response(list(Category.objects.values("id", "code", "label")))
 
 
 @never_cache

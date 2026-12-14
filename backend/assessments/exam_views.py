@@ -81,6 +81,11 @@ class ExamViewSet(viewsets.ModelViewSet):
         filters = ExamFilters(data=self.request.query_params.dict())
         filters.is_valid(raise_exception=True)
         criteria = filters.validated_data
+        if self.request.query_params.get("default_departments") == "1":
+            preferences = getattr(self.request.user, "staffpreference", None)
+            departments = list(preferences.departments.values_list("pk", flat=True)) if preferences else []
+            if departments:
+                queryset = queryset.filter(category_id__in=departments)
         if "category" in criteria:
             queryset = queryset.filter(category__code=criteria["category"])
         if criteria.get("search"):

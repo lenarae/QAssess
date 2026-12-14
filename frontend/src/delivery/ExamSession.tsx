@@ -3,17 +3,37 @@ import { message, request } from "../questions/questionApi";
 import { delivery, write, type Answer, type Answers, type Attempt as AttemptData } from "./deliveryApi";
 
 const emptyAnswer: Answer = { value: null, review: false, revision: 0 };
+export const draftKey = (id: string) => `qassess-attempt-draft:${id}`;
+
+function restoreDraft(attempt: AttemptData) {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(draftKey(attempt.id)) ?? "{}");
+    const answers: Answers = {};
+    for (const question of attempt.questions ?? []) {
+      const key = String(question.id);
+      const answer = saved.answers?.[key];
+      if (answer && Number.isInteger(answer.revision) && answer.revision > (attempt.answers?.[key]?.revision ?? 0)) {
+        answers[key] = answer;
+      }
+    }
+    return { answers, events: Array.isArray(saved.events) ? saved.events.slice(0, 100) as string[] : [] };
+  } catch {
+    return { answers: {}, events: [] };
+  }
+}
 
 export default function ExamSession({ attempt, csrf, onSubmitted }: {
   attempt: AttemptData; csrf: string; onSubmitted: () => void;
 }) {
-  const [answers, setAnswers] = useState<Answers>(attempt.answers ?? {});
+  const [draft] = useState(() => restoreDraft(attempt));
+  const [answers, setAnswers] = useState<Answers>({ ...attempt.answers, ...draft.answers });
   const [index, setIndex] = useState(0);
   const [remaining, setRemaining] = useState(0);
   const [saveState, setSaveState] = useState("All changes saved");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const pending = useRef<Answers>({});
+  const pending = useRef<Answers>(draft.answers);
+  const tabEvents = useRef(draft.events);
   const currentAnswers = useRef(answers);
   const busy = useRef(false);
   const finished = useRef(false);
@@ -28,6 +48,7 @@ export default function ExamSession({ attempt, csrf, onSubmitted }: {
     deadline.current = performance.now() + Date.parse(result.deadline) - Date.parse(result.server_now);
     if (result.submitted && !finished.current) {
       finished.current = true;
+      try { sessionStorage.removeItem(draftKey(attempt.id)); } catch { /* Storage may be unavailable. */ }
       onSubmitted();
     }
   }
@@ -46,13 +67,20 @@ export default function ExamSession({ attempt, csrf, onSubmitted }: {
     return () => window.clearInterval(timer);
   }, [attempt.id]);
 
+  function persistDraft() {
+    try {
+      sessionStorage.setItem(draftKey(attempt.id), JSON.stringify({ answers: pending.current, events: tabEvents.current }));
+    } catch { /* Backend saving remains available. */ }
+  }
+
   async function flush() {
-    if (busy.current || stopping.current || finished.current || !Object.keys(pending.current).length) return;
+    if (busy.current || stopping.current || finished.current || (!Object.keys(pending.current).length && !tabEvents.current.length)) return;
     const batch = pending.current;
+    const events = tabEvents.current;
     busy.current = true;
     setSaveState("Saving…");
     try {
-      const result = await write<AttemptData>(`attempts/${attempt.id}/`, csrf, { answers: batch }, "PATCH");
+      const result = await write<AttemptData>(`attempts/${attempt.id}/`, csrf, { answers: batch, tab_events: events }, "PATCH");
       for (const key of Object.keys(batch)) {
         if (pending.current[key]?.revision === batch[key].revision) {
           const rest = { ...pending.current };
@@ -60,6 +88,8 @@ export default function ExamSession({ attempt, csrf, onSubmitted }: {
           pending.current = rest;
         }
       }
+      tabEvents.current = tabEvents.current.filter(id => !events.includes(id));
+      persistDraft();
       applyServerTime(result);
       setSaveState(Object.keys(pending.current).length ? "Changes pending" : "All changes saved");
       setError("");
@@ -72,12 +102,18 @@ export default function ExamSession({ attempt, csrf, onSubmitted }: {
   }
 
   useEffect(() => {
-    const autosave = window.setInterval(() => void flush(), 750);
-    const preventLoss = (event: BeforeUnloadEvent) => {
-      if (Object.keys(pending.current).length && !finished.current) event.preventDefault();
+    const autosave = window.setInterval(() => void flush(), 15000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== "hidden" || finished.current || stopping.current) return;
+      if (tabEvents.current.length < 100 && typeof crypto.randomUUID === "function") {
+        tabEvents.current = [...tabEvents.current, crypto.randomUUID()];
+      }
+      persistDraft();
+      void flush();
     };
-    window.addEventListener("beforeunload", preventLoss);
-    return () => { window.clearInterval(autosave); window.removeEventListener("beforeunload", preventLoss); };
+    void flush();
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => { window.clearInterval(autosave); document.removeEventListener("visibilitychange", onVisibilityChange); };
   }, [attempt.id, csrf]);
 
   function change(patch: Partial<Answer>) {
@@ -86,6 +122,7 @@ export default function ExamSession({ attempt, csrf, onSubmitted }: {
     const next = { ...previous, ...patch, revision: previous.revision + 1 };
     pending.current = { ...pending.current, [key]: next };
     currentAnswers.current = { ...currentAnswers.current, [key]: next };
+    persistDraft();
     setAnswers(currentAnswers.current);
     setSaveState("Changes pending");
   }
@@ -96,7 +133,9 @@ export default function ExamSession({ attempt, csrf, onSubmitted }: {
     setSubmitting(true);
     try {
       while (busy.current) await new Promise(resolve => window.setTimeout(resolve, 100));
-      const result = await write<AttemptData>(`attempts/${attempt.id}/`, csrf, { answers: pending.current });
+      const result = await write<AttemptData>(`attempts/${attempt.id}/`, csrf, {
+        answers: pending.current, tab_events: tabEvents.current,
+      });
       applyServerTime(result);
     } catch (failure) {
       setError(message(failure));

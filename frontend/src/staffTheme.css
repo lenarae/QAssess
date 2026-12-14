@@ -146,6 +146,37 @@
 .staff-shell .staff-panel-toolbar { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; }
 .staff-shell .staff-panel-toolbar .question-actions { margin: 0; }
 
+.staff-workspace-nav {
+  display: flex;
+  gap: clamp(12px, 2.2vw, 32px);
+  overflow-x: auto;
+  background: var(--staff-surface);
+  border-bottom: 1px solid var(--staff-border);
+  margin-inline: calc(-1 * clamp(18px, 4.2vw, 72px));
+  padding-inline: clamp(18px, 4.2vw, 72px);
+}
+.staff-workspace-nav a { padding: 12px 0; text-decoration: none; color: var(--staff-muted); white-space: nowrap; font-size: 13px; }
+.staff-workspace-nav a:is(:hover, [aria-current]) { color: var(--staff-accent); }
+.staff-workspace-nav a[aria-current] { box-shadow: inset 0 -2px var(--staff-accent); }
+.staff-workspace-nav a:last-child { margin-left: auto; }
+.staff-search, .staff-alerts { position: relative; }
+.staff-search form { flex-direction: row; gap: 4px; }
+.staff-search input { width: min(27vw, 295px); min-width: 130px; border: 1px solid var(--staff-border); border-radius: 7px;
+  padding: 7px 9px; background: var(--staff-input); color: var(--staff-text); font-size: 13px; }
+.staff-shell .header-links { gap: 10px; flex-wrap: wrap; }
+.staff-account { color: var(--staff-muted); font-size: 13px; }
+.staff-shell .staff-popup { position: absolute; top: calc(100% + 8px); right: 0; z-index: 4;
+  width: min(330px, 82vw); box-shadow: 0 12px 32px #0003; }
+.staff-popup ul { padding: 0; list-style: none; }
+.staff-popup li { overflow-wrap: anywhere; padding: 6px 0; }
+.staff-shell .staff-popup a { white-space: normal; }
+.staff-popup small { display: block; color: var(--staff-muted); }
+.staff-departments { padding: 0; margin: 0; list-style: none; }
+.staff-departments li { display: flex; align-items: baseline; gap: 8px; padding: 6px 0; flex-wrap: wrap; }
+.staff-departments li > small { margin-left: auto; color: var(--staff-muted); }
+.staff-shell .staff-modal { width: min(460px, calc(100% - 32px)); }
+.staff-modal::backdrop { background: #0008; }
+
 @media (max-width: 850px) {
   .staff-overview-grid { grid-template-columns: minmax(0, 1fr); }
   .staff-shell .staff-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -156,4 +187,5 @@
   .staff-shell .header-links { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; gap: 8px; }
   .staff-shell .staff-action svg { display: none; }
   .staff-shell .staff-cards { grid-template-columns: minmax(0, 1fr); }
+  .staff-shell .staff-popup { right: auto; left: 0; }
 }

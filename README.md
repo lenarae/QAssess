@@ -16,7 +16,9 @@ Candidates register with their name, employee ID, email, and assessment category
 
 The branded staff dashboard uses Django admin sign-in and the same staff session. A staff account needs `assessments.view_candidate` or `assessments.view_category` for the corresponding dashboard total and read-only list. Grant these permissions through a Django group for routine accounts and reserve the superuser for administration.
 
-Open **Candidates** or **Categories** from the staff dashboard to view the lists inside QAssess. The direct URLs are `/admin/candidates/` and `/admin/categories/`.
+Open **Candidates** at `/admin/candidates/`. Categories and Departments are on the staff dashboard. Staff with category permissions can add a category or edit its label. Category codes stay fixed after creation because published exams refer to them.
+
+In **Settings**, staff can update their profile, choose default departments for recent exams and in-app alerts, change their password, and replace MFA recovery codes after proving access to the enrolled authenticator. Initial MFA enrollment and authenticator replacement use the [operator workflow](docs/staff-mfa.md).
 
 `GET /api/categories/` lists categories and `POST /api/candidates/register/` accepts JSON with `name`, `employee_id`, `email`, and `category` (the category code). The database enforces case-insensitive uniqueness on employee ID and email. Valid submissions and duplicates return the same acknowledgement to protect candidate privacy. Duplicates leave the existing record intact. Registration grants no candidate login or exam access.
 
@@ -100,11 +102,13 @@ The [Phase 4 implementation plan](docs/phase-4-exam-delivery.md) covers Open Por
 
 - Enter candidate details on the home page or at `http://localhost:5173/assessment/`. For an eligible **Open Portal** publication, candidates see their available exams without requesting a verification code.
 - From the staff portal, open **Invitation Management** to issue a link for an **Invitation Only** publication. Copy the link at issuance or reissue. Existing Phase 3 publications require an explicit access mode and a new publication before candidates can use them.
-- For invitation-only exams without email delivery, the recipient requests verification and gives staff the request reference. Authorized staff independently verify the recipient before using **Issue verification code**. Share the code separately from the invitation link.
+- For invitation-only exams without email delivery, the recipient requests verification and gives staff the request reference. Authorized staff independently verify the recipient before using **Issue verification code**. If the link is still available in the current staff page, **Copy Invite + Code** copies it with the short-lived code and its expiry.
 
 Set `QASSESS_PUBLIC_URL` to the externally reachable frontend origin when issuing links for other devices. To enable SMTP, set `QASSESS_EMAIL_ENABLED=1` and configure `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, and `DEFAULT_FROM_EMAIL`. SMTP acceptance is shown as pending delivery. A delivery-receipt provider has not been integrated.
 
 Run `docker compose up -d --build` to include the attempt-expiry worker. The backend enforces deadlines on every attempt request, and the worker submits closed-browser attempts with their last saved answers. The server deadline stays fixed across refreshes and device clock changes. Grading and code execution remain outside this phase.
+
+During an exam, the browser keeps unsent edits for refresh recovery and autosaves changes to the server every 15 seconds. Evaluators can review tab visibility events in the grading detail. Switching tabs, minimizing the window, or refreshing can generate these signals.
 
 ## Phase 5 evaluation
 

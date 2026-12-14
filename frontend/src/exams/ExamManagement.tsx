@@ -26,8 +26,8 @@ export default function ExamManagement({ csrfToken, permissions }: {
   const [totals, setTotals] = useState<ExamTotals | null>(null);
   const [list, setList] = useState<Page<ExamSummary> | null>(null);
   const [page, setPage] = useState(1);
-  const [filter, setFilter] = useState(defaultFilters);
-  const [query, setQuery] = useState(defaultFilters);
+  const [filter, setFilter] = useState(() => ({ ...defaultFilters, search: new URLSearchParams(location.search).get("search") ?? "" }));
+  const [query, setQuery] = useState(filter);
   const [reload, setReload] = useState(0);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);

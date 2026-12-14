@@ -17,6 +17,13 @@ class Category(models.Model):
         return self.code
 
 
+class StaffPreference(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    departments = models.ManyToManyField(Category, blank=True)
+    evaluation_alerts = models.BooleanField(default=True)
+    invitation_alerts = models.BooleanField(default=True)
+
+
 class Candidate(models.Model):
     name = models.CharField(max_length=150)
     employee_id = models.CharField(max_length=64)
@@ -238,6 +245,7 @@ class ExamAttempt(models.Model):
     start_key = models.UUIDField()
     order = models.JSONField()
     answers = models.JSONField(default=dict)
+    tab_events = models.JSONField(default=dict)
     started_at = models.DateTimeField(auto_now_add=True)
     deadline = models.DateTimeField(db_index=True)
     submitted_at = models.DateTimeField(null=True)

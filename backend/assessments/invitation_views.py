@@ -130,6 +130,15 @@ class InvitationViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     def delivery_settings(self, request):
         return Response({"email_enabled": settings.QASSESS_EMAIL_ENABLED})
 
+    @action(detail=False, methods=["get"], url_path="eligible-exams")
+    def eligible_exams(self, request):
+        search = request.query_params.get("search", "").strip()[:200]
+        exams = Exam.objects.filter(
+            state=Exam.State.PUBLISHED, access_mode=Exam.Access.INVITATION, ends_at__gt=timezone.now(),
+            title__icontains=search,
+        ).order_by("title", "pk")
+        return Response(list(exams.values("id", "title")[:30]))
+
     @action(detail=False, methods=["get"])
     def challenges(self, request):
         queryset = CandidateChallenge.objects.filter(
@@ -151,7 +160,10 @@ class InvitationViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         challenge = get_object_or_404(CandidateChallenge.objects.select_for_update(), pk=challenge_id)
         if challenge.consumed_at or challenge.expires_at <= timezone.now() or challenge.failures >= 5:
             raise DeliveryConflict("The candidate must request a new verification challenge.")
-        if challenge.invitation_id and not invitation_available(challenge.invitation, timezone.now()):
+        if challenge.invitation_id and (
+            not invitation_available(challenge.invitation, timezone.now())
+            or challenge.invitation_hash != challenge.invitation.token_hash
+        ):
             raise DeliveryConflict("The invitation is no longer available.")
         code = challenge_code()
         challenge.code_hash = code_hash(challenge, code)

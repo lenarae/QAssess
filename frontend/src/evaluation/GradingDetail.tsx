@@ -111,6 +111,13 @@ export default function GradingDetail({ detail, csrf, permissions, onSaved, onBa
     <section className="staff-card question-panel">
       <button className="secondary-button" onClick={onBack}>Back to queue</button>
       <h2>{detail.exam}</h2>
+      <details>
+        <summary>Tab visibility events ({detail.tab_switches.length})</summary>
+        <p>These browser-reported signals can include switching tabs, minimizing the window, or refreshing.</p>
+        {!!detail.tab_switches.length && <ul>{detail.tab_switches.map((timestamp, index) =>
+          <li key={index}>{dateLabel(timestamp)}</li>,
+        )}</ul>}
+      </details>
       <p>{detail.candidate} · {detail.employee_id} · {detail.category} · Exam version {detail.version}</p>
       <p>{evaluationStatuses[detail.status]} · {detail.evaluated_questions} of {detail.total_questions} graded</p>
       {detail.result ? <><h3>Final result · Revision {detail.result.revision}</h3><ResultCard result={detail.result} /></>

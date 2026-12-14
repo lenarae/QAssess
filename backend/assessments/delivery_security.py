@@ -52,7 +52,7 @@ class InvitationStaff(IsAdminUser):
     def has_permission(self, request, view):
         action = getattr(view, "action", None) or getattr(view, "name", None)
         permission = {
-            "list": "view", "create": "add",
+            "list": "view", "create": "add", "eligible_exams": "add",
         }.get(action, "change")
         if action == "delivery_settings":
             return super().has_permission(request, view) and any(
