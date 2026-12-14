@@ -158,6 +158,35 @@ def associate_candidate(identity, invitation):
 
 
 @candidate_view(["POST"], throttle=True)
+def start_open_session(request):
+    serializer = CandidateRegistrationSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    data = serializer.validated_data
+    identity = {key: data[key] for key in ("name", "email", "employee_id")}
+    identity["category_id"] = data["category"].pk
+    try:
+        with transaction.atomic():
+            candidate = associate_candidate(identity, None)
+    except IntegrityError as error:
+        raise DeliveryConflict("The candidate registration changed. Please try again.") from error
+    previous = request.session.get("candidate_delivery", {})
+    scope = (
+        previous.get("open_scope") if previous.get("candidate") == candidate.pk
+        and previous.get("expires", 0) > timezone.now().timestamp() else None
+    )
+    for key in ("candidate_nonce", "candidate_invitation"):
+        request.session.pop(key, None)
+    request.session.cycle_key()
+    request.session["candidate_delivery"] = {
+        "candidate": candidate.pk, "category": data["category"].code,
+        "invitation": None, "invitation_hash": "", "open_scope": scope or new_token(),
+        "attempt_ids": previous.get("attempt_ids", []) if scope else [],
+        "expires": (timezone.now() + timedelta(hours=12)).timestamp(),
+    }
+    return Response({"verified": True})
+
+
+@candidate_view(["POST"], throttle=True)
 def verify_identity(request):
     challenge_id = serializers.UUIDField().run_validation(request.data.get("challenge"))
     code = serializers.RegexField(r"\A[0-9]{8}\Z").run_validation(request.data.get("code"))
@@ -231,9 +260,12 @@ def catalogue(request):
         ).count() < version.configuration["max_attempts"]}
         for version in versions
     ]
-    active = ExamAttempt.objects.filter(
+    active_attempts = ExamAttempt.objects.filter(
         candidate_id=identity["candidate"], invitation_id=identity["invitation"], submitted_at__isnull=True,
-    ).values_list("id", flat=True).first()
+    )
+    if "open_scope" in identity:
+        active_attempts = active_attempts.filter(pk__in=identity["attempt_ids"])
+    active = active_attempts.values_list("id", flat=True).first()
     return Response({"exams": exams, "active_attempt": active})
 
 
@@ -243,6 +275,8 @@ def begin_attempt(request, exam_id):
     key = serializers.UUIDField().run_validation(request.data.get("start_key"))
     version = serializers.IntegerField(min_value=1, max_value=2**63-1).run_validation(request.data.get("version_id"))
     record = start_attempt(identity, exam_id, key, version)
+    if "open_scope" in identity and str(record.pk) not in identity["attempt_ids"]:
+        identity["attempt_ids"] = [*identity["attempt_ids"], str(record.pk)]
     request.session["candidate_delivery"] = identity | {
         "expires": max(identity["expires"], (record.deadline + timedelta(hours=1)).timestamp()),
     }
@@ -252,6 +286,8 @@ def begin_attempt(request, exam_id):
 @candidate_view(["GET", "PATCH", "POST"])
 def attempt(request, attempt_id):
     identity = current_identity(request)
+    if "open_scope" in identity and str(attempt_id) not in identity["attempt_ids"]:
+        raise NotFound()
     with transaction.atomic():
         record = get_object_or_404(
             ExamAttempt.objects.select_for_update(of=("self",)).select_related("version"),

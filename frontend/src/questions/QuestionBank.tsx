@@ -29,6 +29,11 @@ export default function QuestionBank({ csrfToken, permissions }: {
   const [notice, setNotice] = useState("");
   const [operationError, setOperationError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [selected, setSelected] = useState<number[]>([]);
+  const [bulkAction, setBulkAction] = useState("");
+  const canSelect = permissions.change || permissions.delete;
+  const visibleIds = list?.results.map(question => question.id) ?? [];
+  const allSelected = visibleIds.length > 0 && visibleIds.every(id => selected.includes(id));
 
   useEffect(() => {
     if (!permissions.view && !permissions.add) return;
@@ -54,6 +59,7 @@ export default function QuestionBank({ csrfToken, permissions }: {
     const query = new URLSearchParams({ page: String(page) });
     for (const [key, value] of Object.entries(filters)) if (value) query.set(key, value);
     setLoading(true);
+    setSelected([]);
     setListError("");
     request<QuestionPage>(`${questionUrl}?${query}`, { signal: controller.signal })
       .then(result => { if (!controller.signal.aborted) setList(result); })
@@ -104,6 +110,31 @@ export default function QuestionBank({ csrfToken, permissions }: {
     event.preventDefault();
     setPage(1);
     setFilters({ ...draft, search: draft.search.trim() });
+  }
+
+  async function applyBulkAction() {
+    if (!selected.length || !bulkAction || busy) return;
+    if (bulkAction === "delete" && !window.confirm(`Permanently delete ${selected.length} selected questions?`)) return;
+    setBusy(true);
+    setOperationError("");
+    setNotice("");
+    try {
+      const { count } = await request<{ count: number }>(`${questionUrl}bulk-action/`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken },
+        body: JSON.stringify({ action: bulkAction, ids: selected }),
+      });
+      const outcome = bulkAction === "delete" ? "deleted" : bulkAction === "activate" ? "activated" : "deactivated";
+      setNotice(`${count} ${count === 1 ? "question" : "questions"} ${outcome}.`);
+      setBulkAction("");
+      setSelected([]);
+      setPage(1);
+      refresh();
+    } catch (error) {
+      setOperationError(message(error));
+    } finally {
+      setBusy(false);
+    }
   }
 
   return <div className="question-bank">
@@ -168,16 +199,32 @@ export default function QuestionBank({ csrfToken, permissions }: {
               <button type="button" className="secondary-button" onClick={() => { setDraft(listFilters); setFilters(listFilters); setPage(1); }}>Clear</button>
             </div>
           </form>
+          {canSelect && !loading && !!visibleIds.length && <div className="question-actions question-bulk">
+            <span aria-live="polite">{selected.length} selected</span>
+            <label>Bulk action<select value={bulkAction} disabled={busy} onChange={event => setBulkAction(event.target.value)}>
+              <option value="">Choose an action</option>
+              {permissions.change && <><option value="activate">Activate</option><option value="deactivate">Deactivate</option></>}
+              {permissions.delete && <option value="delete">Delete</option>}
+            </select></label>
+            <button type="button" className="staff-primary" disabled={!bulkAction || !selected.length || busy}
+              onClick={() => void applyBulkAction()}>Apply action</button>
+          </div>}
           {loading && <p role="status">Loading questions…</p>}
           {listError && <p className="form-error" role="alert">{listError}</p>}
           {!loading && list && <>
             {!list.results.length && <p>No questions match these filters.</p>}
             {!!list.results.length && <div className="question-table-wrap">
               <table className="question-table">
-                <thead><tr>{["Question", "Category", "Type", "Difficulty", "Marks", "Status", "Created", "Actions"].map(label =>
+                <thead><tr>{canSelect && <th scope="col"><input type="checkbox" aria-label="Select all questions on this page"
+                  checked={allSelected} disabled={busy} onChange={event => setSelected(event.target.checked ? visibleIds : [])} /></th>}
+                  {["Question", "Category", "Type", "Difficulty", "Marks", "Status", "Created", "Actions"].map(label =>
                   <th key={label} scope="col">{label}</th>,
                 )}</tr></thead>
                 <tbody>{list.results.map(question => <tr key={question.id}>
+                  {canSelect && <td><input type="checkbox" aria-label={`Select question: ${question.text}`}
+                    checked={selected.includes(question.id)} disabled={busy}
+                    onChange={event => setSelected(event.target.checked
+                      ? [...selected, question.id] : selected.filter(id => id !== question.id))} /></td>}
                   <td>{question.text.length > 100 ? question.text.slice(0, 100) + "…" : question.text}</td>
                   <td>{question.category}</td><td>{QUESTION_TYPES[question.question_type]}</td>
                   <td>{DIFFICULTIES[question.difficulty]}</td><td>{question.marks}</td>

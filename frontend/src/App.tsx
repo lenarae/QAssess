@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowRight, UserRound, IdCard, Mail, ShieldCheck, ChartNoAxesColumnIncreasing, Zap, ChevronDown } from "lucide-react";
 import logo from "./assets/quadrant-logo.png";
+import { delivery } from "./delivery/deliveryApi";
 
 type Category = { code: string; label: string };
 
@@ -62,18 +63,21 @@ export default function App() {
     };
 
     try {
-      const response = await fetch("/api/candidates/register/", {
+      const session = await fetch(delivery + "session/");
+      if (!session.ok) throw new Error("Assessment session could not be started");
+      const { csrf_token } = await session.json();
+      const response = await fetch(delivery + "session/open/", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-CSRFToken": csrf_token },
         body: JSON.stringify(details),
       });
 
-      if (response.status === 400) {
-        const errors: Record<string, string[]> = await response.json();
+      if (response.status === 400 || response.status === 409) {
+        const errors: Record<string, string[] | string> = await response.json();
         const messages = Object.entries(fieldLabels).flatMap(([key, label]) =>
           Array.isArray(errors[key]) ? errors[key].map(message => `${label}: ${message}`) : [],
         );
-        setError(messages.join(" ") || "Please check your registration details.");
+        setError(messages.join(" ") || (typeof errors.detail === "string" ? errors.detail : "Please check your registration details."));
         return;
       }
       if (response.status === 429) {

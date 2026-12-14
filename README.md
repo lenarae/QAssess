@@ -96,9 +96,9 @@ The [Phase 4 implementation plan](docs/phase-4-exam-delivery.md) covers Open Por
 
 ## Phase 4 candidate delivery
 
-- Open **Take an assessment** from the candidate home page, or visit `http://localhost:5173/assessment/`. Use an eligible **Open Portal** publication.
+- Enter candidate details on the home page or at `http://localhost:5173/assessment/`. For an eligible **Open Portal** publication, candidates see their available exams without requesting a verification code.
 - From the staff portal, open **Invitation Management** to issue a link for an **Invitation Only** publication. Copy the link at issuance or reissue. Existing Phase 3 publications require an explicit access mode and a new publication before candidates can use them.
-- Without email delivery, a candidate requests verification and gives staff the request reference. Authorized staff independently verify the recipient before using **Issue verification code**. Share the code separately from the invitation link.
+- For invitation-only exams without email delivery, the recipient requests verification and gives staff the request reference. Authorized staff independently verify the recipient before using **Issue verification code**. Share the code separately from the invitation link.
 
 Set `QASSESS_PUBLIC_URL` to the externally reachable frontend origin when issuing links for other devices. To enable SMTP, set `QASSESS_EMAIL_ENABLED=1` and configure `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, and `DEFAULT_FROM_EMAIL`. SMTP acceptance is shown as pending delivery. A delivery-receipt provider has not been integrated.
 

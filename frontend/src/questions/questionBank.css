@@ -24,6 +24,8 @@
 .question-bank button.staff-primary { border: 0; cursor: pointer; }
 .question-bank button:disabled { opacity: .55; cursor: default; }
 .question-bank label { display: grid; gap: 6px; color: #294866; font-weight: 600; }
+.question-bulk { margin-bottom: 14px; align-items: end; }
+.question-bulk > span { align-self: center; }
 .question-bank input:not([type="radio"], [type="checkbox"]),
 .question-bank select, .question-bank textarea {
   width: 100%;

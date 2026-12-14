@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta
 from random import SystemRandom
+from uuid import NAMESPACE_URL, uuid5
 
 from django.db import transaction
 from django.utils import timezone
@@ -75,6 +76,8 @@ def start_attempt(identity, exam_id, start_key, expected_version_id):
         if exam.category.code != identity["category"]:
             raise NotFound()
     attempts = ExamAttempt.objects.filter(candidate=candidate, exam=exam)
+    if scope := identity.get("open_scope"):
+        start_key = uuid5(NAMESPACE_URL, f"{scope}:{start_key}")
     repeat = attempts.select_for_update().filter(start_key=start_key).first()
     if repeat:
         if repeat.invitation_id != invitation_id:
@@ -87,6 +90,8 @@ def start_attempt(identity, exam_id, start_key, expected_version_id):
         if not active.submitted_at:
             if active.invitation_id != invitation_id:
                 raise DeliveryConflict("An attempt is already in progress through another access route.")
+            if scope and str(active.pk) not in identity["attempt_ids"]:
+                raise DeliveryConflict("An attempt is already in progress in the browser where it was started.")
             return active
     if invitation:
         invitation = ExamInvitation.objects.select_for_update().get(pk=invitation.pk)

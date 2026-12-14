@@ -23,6 +23,7 @@ urlpatterns = [
     path("staff/dashboard/", views.staff_dashboard, name="staff_dashboard"),
     path("staff/logout/", views.staff_logout, name="staff_logout"),
     path("delivery/session/", delivery_views.delivery_session),
+    path("delivery/session/open/", delivery_views.start_open_session),
     path("delivery/session/end/", delivery_views.end_delivery_session),
     path("delivery/invitation/exchange/", delivery_views.exchange_invitation),
     path("delivery/verification/request/", delivery_views.request_verification),

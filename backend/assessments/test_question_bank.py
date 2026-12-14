@@ -1,15 +1,17 @@
 import csv
 import io
 from decimal import Decimal
+from datetime import timedelta
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework.test import APIClient, APITestCase
 
-from .models import Question
+from .models import Exam, ExamQuestion, Question
 from .question_scoring import score_multiple_select
 
 
@@ -56,6 +58,38 @@ class QuestionBankTests(APITestCase):
                 self.assertEqual(question.created_by, self.staff)
         self.assertEqual(Question.objects.get(question_type="multiple_select").options.filter(is_correct=True).count(), 2)
         self.assertEqual(Question.objects.get(question_type="programming").test_cases.get().expected_output, "  one\n")
+
+    def test_bulk_status_and_delete_protect_exam_selections(self):
+        ids = [self.create_question().data["id"] for _ in range(2)]
+        url = reverse("staff-question-bulk-action")
+        for action, active in (("deactivate", False), ("activate", True)):
+            response = self.client.post(url, {"action": action, "ids": ids}, format="json")
+            self.assertEqual(response.data, {"count": 2})
+            self.assertEqual(Question.objects.filter(pk__in=ids, is_active=active).count(), 2)
+
+        question = Question.objects.get(pk=ids[0])
+        now = timezone.now()
+        exam = Exam.objects.create(title="Draft", category=question.category, duration_minutes=15,
+                                  passing_percentage=70, max_attempts=1, starts_at=now,
+                                  ends_at=now + timedelta(hours=1))
+        selection = ExamQuestion.objects.create(exam=exam, question=question, position=0)
+        response = self.client.post(url, {"action": "delete", "ids": ids}, format="json")
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(Question.objects.filter(pk__in=ids).count(), 2)
+        selection.delete()
+        self.assertEqual(self.client.post(url, {"action": "delete", "ids": ids}, format="json").data, {"count": 2})
+        self.assertFalse(Question.objects.filter(pk__in=ids).exists())
+
+    def test_bulk_actions_enforce_permissions_and_reject_missing_questions(self):
+        question_id = self.create_question().data["id"]
+        url = reverse("staff-question-bulk-action")
+        response = self.client.post(url, {"action": "deactivate", "ids": [question_id, 2147483647]}, format="json")
+        self.assertEqual(response.status_code, 409)
+        self.assertTrue(Question.objects.get(pk=question_id).is_active)
+        self.client.force_login(self.viewer)
+        for action in ("deactivate", "delete"):
+            response = self.client.post(url, {"action": action, "ids": [question_id]}, format="json")
+            self.assertEqual(response.status_code, 403)
 
     def test_invalid_question_data(self):
         for data in (

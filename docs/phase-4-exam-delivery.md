@@ -5,7 +5,7 @@ Phase 4 delivers timed attempts through both access modes. The existing React po
 ## Open Assessment Portal
 
 1. The candidate opens QAssess and enters name, employee ID, email, and a category: EDI, ACE, API, Fullstack, or DHL.
-2. Django validates the fields and employee ID and email association. Establish candidate ownership through verified email or an approved identity provider before granting attempt access.
+2. Django validates the fields and the employee ID and email association. Open Portal uses self-reported identity and proceeds without a code. Attempts started this way resume in the original browser session. Use Invitation Only when proof of recipient identity is required.
 3. Show the latest published version of each **Open Portal** exam in the selected category and within its availability window. Recheck category and availability when the candidate selects or starts an exam. Open exams require no invitation token.
 4. Show instructions, start a timed attempt, save answers, and accept submission. Return a submission confirmation.
 

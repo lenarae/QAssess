@@ -90,6 +90,26 @@ class DeliveryTests(APITestCase):
             "version_id": (version or exam.versions.first()).pk, "start_key": str(key or uuid4()),
         })
 
+    def test_open_details_start_immediately_without_granting_another_browser_access(self):
+        path = "/api/delivery/"
+        self.assertEqual(self.post("session/open/", self.identity).status_code, 200)
+        self.assertFalse(CandidateChallenge.objects.exists())
+        self.assertEqual(self.candidate.get(path + "catalogue/").data["exams"][0]["exam_id"], self.open_exam.pk)
+        first = self.begin(self.open_exam)
+        self.assertEqual(first.status_code, 200)
+        first_id = first.data["id"]
+        self.assertEqual(self.candidate.get(f"{path}attempts/{first_id}/").status_code, 200)
+
+        other = APIClient(enforce_csrf_checks=True)
+        headers = {"HTTP_X_CSRFTOKEN": other.get(path + "session/").data["csrf_token"]}
+        self.assertEqual(other.post(path + "session/open/", self.identity, format="json", **headers).status_code, 200)
+        self.assertIsNone(other.get(path + "catalogue/").data["active_attempt"])
+        self.assertEqual(other.get(f"{path}attempts/{first_id}/").status_code, 404)
+        response = other.post(path + f"exams/{self.open_exam.pk}/start/", {
+            "start_key": str(uuid4()), "version_id": self.open_exam.versions.first().pk,
+        }, format="json", **headers)
+        self.assertEqual(response.status_code, 409)
+
     def test_open_catalogue_identity_ownership_and_safe_payload(self):
         self.assertEqual(self.candidate.get("/api/delivery/catalogue/").status_code, 403)
         self.assertEqual(self.candidate.post("/api/delivery/verification/request/", self.identity, format="json").status_code, 403)

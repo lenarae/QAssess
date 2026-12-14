@@ -88,7 +88,11 @@ export default function CandidateDelivery() {
     setBusy(true);
     setError("");
     try {
-      if (challenge) {
+      if (!invited) {
+        await write("session/open/", session.csrf_token, data);
+        setSession({ ...session, verified: true });
+        await loadCatalogue();
+      } else if (challenge) {
         await write("verification/confirm/", session.csrf_token, { challenge: challenge.challenge, code: data.code });
         setSession({ ...session, verified: true });
         await loadCatalogue();
@@ -163,7 +167,7 @@ export default function CandidateDelivery() {
           </>}
           <div className="question-actions">
             <button className="staff-primary" disabled={busy || (!invited && !challenge && !categories.length)}>
-              {challenge ? "Verify code" : "Request verification"}
+              {!invited ? "Continue to assessments" : challenge ? "Verify code" : "Request verification"}
             </button>
             {challenge && <button type="button" className="secondary-button" disabled={busy}
               onClick={() => { setChallenge(null); setError(""); }}>Request a new code</button>}
