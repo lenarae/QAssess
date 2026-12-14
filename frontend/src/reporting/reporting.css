@@ -1,0 +1,10 @@
+.report-bar { display: grid; grid-template-columns: 5rem minmax(0, 24rem) 5rem; align-items: center; gap: 12px; margin: 8px 0; }
+.report-bar meter { width: 100%; height: 18px; }
+.report-trend { width: min(100%, 700px); display: block; }
+.report-trend line { stroke: #dce6ed; }
+.report-trend text { fill: #425b72; font-size: 11px; }
+.report-trend polyline { stroke: #086ea9; fill: none; stroke-width: 2.5; }
+.report-trend circle { fill: #087b84; }
+.report-table td:last-child { min-width: 110px; }
+.report-jobs { padding: 0; list-style: none; }
+.report-jobs li { display: flex; flex-wrap: wrap; gap: 12px; padding: 10px 0; border-bottom: 1px solid #dce6ed; }

@@ -1,0 +1,18 @@
+FROM python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+WORKDIR /app
+COPY requirements.txt ./
+ARG PIP_INDEX_URL=https://pypi.org/simple
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* \
+    && python -m pip install --no-cache-dir --index-url "$PIP_INDEX_URL" pip==26.3.1 setuptools==84.1.0 \
+    && python -m pip install --no-cache-dir --index-url "$PIP_INDEX_URL" -r requirements.txt \
+    && groupadd --gid 10001 qassess \
+    && useradd --uid 10001 --gid 10001 --no-create-home qassess
+COPY . .
+RUN DJANGO_SETTINGS_MODULE=config.static_build DJANGO_SECRET_KEY=asset-build-only DB_PASSWORD=asset-build-only \
+    ALLOWED_HOSTS=localhost python manage.py collectstatic --no-input
+USER 10001:10001
+EXPOSE 8000
+CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "2", "--threads", "2", "--timeout", "70", "--worker-tmp-dir", "/tmp"]

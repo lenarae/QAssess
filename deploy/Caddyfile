@@ -1,0 +1,51 @@
+{
+	http_port 8080
+	https_port 8443
+	admin off
+}
+
+http://{$QASSESS_DOMAIN} {
+	redir {$QASSESS_PUBLIC_URL}{uri} 308
+}
+
+http://127.0.0.1:8081 {
+	bind 127.0.0.1
+	respond /livez 200
+}
+
+{$QASSESS_DOMAIN} {
+	tls {
+		issuer {$QASSESS_TLS_ISSUER:acme}
+	}
+	request_body {
+		max_size 8MB
+	}
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+	}
+	@backend path /api/* /django-admin /django-admin/* /static/*
+	handle @backend {
+		reverse_proxy backend:8000 {
+			header_up X-QAssess-Client-IP {http.request.remote.host}
+			transport http {
+				dial_timeout 3s
+				response_header_timeout 60s
+			}
+		}
+	}
+	handle {
+		root * /srv
+		header Referrer-Policy no-referrer
+		header Strict-Transport-Security "max-age={$DJANGO_HSTS_SECONDS:3600}"
+		header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		@entry not path /assets/*
+		header @entry Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

@@ -1,8 +1,18 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import StaffPortal from "./StaffPortal";
+import CandidateDelivery from "./delivery/CandidateDelivery";
 import "./styles.css";
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode><App /></React.StrictMode>
-);
+const { pathname, search, hash } = window.location;
+const staffRoute = /^\/(admin|staff)(\/(?:questions|exams|invitations|evaluations|reporting))?\/?$/.exec(pathname);
+const isDelivery = /^\/(?:assessment|invite)\/?$/.test(pathname);
+
+if (staffRoute?.[1] === "staff") {
+  window.location.replace(`/admin${staffRoute[2] ?? ""}/${search}${hash}`);
+} else {
+  ReactDOM.createRoot(document.getElementById("root")!).render(
+    <React.StrictMode>{staffRoute ? <StaffPortal /> : isDelivery ? <CandidateDelivery /> : <App />}</React.StrictMode>
+  );
+}

@@ -1,4 +1,126 @@
+from django.contrib.auth import logout
+from django.conf import settings
+from django.core.cache import cache
+from django.db import IntegrityError, connection, transaction
 from django.http import JsonResponse
+from django.middleware.csrf import get_token
+from django.views.decorators.cache import never_cache
+from rest_framework import status
+from rest_framework.decorators import (
+    api_view,
+    authentication_classes,
+    parser_classes,
+    permission_classes,
+    throttle_classes,
+)
+from rest_framework.parsers import JSONParser
+from rest_framework.permissions import AllowAny, IsAdminUser
+from rest_framework.response import Response
+from config.operations import event
+
+from .models import Candidate, Category
+from .delivery_security import EdgeRateThrottle
+from .serializers import CandidateRegistrationSerializer, CategorySerializer
+
 
 def health(request):
     return JsonResponse({"service": "QAssess API", "status": "ok"})
+
+
+@never_cache
+def readiness(request):
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+        if getattr(settings, "QASSESS_ATOMIC_THROTTLES", False):
+            key = "readiness:" + request.request_id
+            cache.set(key, 1, timeout=5)
+            if cache.get(key) != 1:
+                raise RuntimeError("Cache probe missed")
+    except Exception:
+        event("readiness_failed", request_id=getattr(request, "request_id", None))
+        return JsonResponse({"status": "unavailable"}, status=503)
+    return JsonResponse({"status": "ready"})
+
+
+@api_view(["GET"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def categories(request):
+    return Response(CategorySerializer(Category.objects.all(), many=True).data)
+
+
+class CandidateRegistrationThrottle(EdgeRateThrottle):
+    scope = "candidate_registration"
+
+    def get_cache_key(self, request, view):
+        return self.cache_format % {"scope": self.scope, "ident": self.get_ident(request)}
+
+
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+@throttle_classes([CandidateRegistrationThrottle])
+@parser_classes([JSONParser])
+def register_candidate(request):
+    serializer = CandidateRegistrationSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    data = serializer.validated_data
+
+    try:
+        with transaction.atomic():
+            Candidate.objects.create(**data)
+    except IntegrityError as error:
+        # Keep existing records intact and return the same response on repeat requests.
+        diagnostics = getattr(error.__cause__, "diag", None)
+        if getattr(diagnostics, "constraint_name", None) not in {
+            "candidate_employee_id_ci_unique",
+            "candidate_email_ci_unique",
+        }:
+            raise
+
+    return Response({"detail": "Registration received."}, status=status.HTTP_202_ACCEPTED)
+
+
+@never_cache
+@api_view(["GET"])
+@permission_classes([IsAdminUser])
+def staff_dashboard(request):
+    return Response({
+        "candidate_count": (
+            Candidate.objects.count() if request.user.has_perm("assessments.view_candidate") else None
+        ),
+        "category_count": (
+            Category.objects.count() if request.user.has_perm("assessments.view_category") else None
+        ),
+        "question_permissions": {
+            action: request.user.has_perm(f"assessments.{action}_question")
+            for action in ("view", "add", "change", "delete")
+        },
+        "exam_permissions": {
+            action: request.user.has_perm(f"assessments.{action}_exam")
+            for action in ("view", "add", "change", "delete")
+        },
+        "invitation_permissions": {
+            action: request.user.has_perm(f"assessments.{action}_examinvitation")
+            for action in ("view", "add", "change")
+        },
+        "evaluation_permissions": {
+            "view": request.user.has_perm("assessments.view_evaluationtask"),
+            "mark": request.user.has_perm("assessments.mark_evaluation"),
+            "reevaluate": request.user.has_perm("assessments.reevaluate_evaluation"),
+        },
+        "reporting_permissions": {
+            "view": request.user.has_perm("assessments.view_reporting"),
+            "export": request.user.has_perm("assessments.export_reporting"),
+        },
+        "csrf_token": get_token(request),
+    })
+
+
+@never_cache
+@api_view(["POST"])
+@permission_classes([IsAdminUser])
+def staff_logout(request):
+    logout(request)
+    return Response(status=status.HTTP_204_NO_CONTENT)

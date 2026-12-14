@@ -1,0 +1,5 @@
+.grading-questions { margin-bottom: 20px; }
+.grading-questions [aria-current="step"] { color: #086ea9; border-color: currentColor; }
+.grading-mark { border-top: 1px solid #dce9f1; margin-top: 20px; padding-top: 16px; }
+.grading-mark .question-fields { max-width: 640px; margin-bottom: 12px; }
+.grading-mark input[type="number"] { max-width: 180px; }

@@ -1,0 +1,31 @@
+.exam-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; }
+.exam-status { border-radius: 8px; padding: 4px 8px; font-weight: 700; font-size: 12px; background: #edf4fb; color: #234a6c; }
+.exam-status[data-status="published"] { background: #e5f4ec; color: #175c45; }
+.exam-status[data-status="expired"] { background: #faeceb; color: #8a343d; }
+.exam-table td:last-child { min-width: 74px; }
+.exam-table td:has(time) { min-width: 155px; }
+.exam-table time { display: block; }
+.exam-table td > span:not(.exam-status) { font-size: 12px; color: #526b84; }
+
+.exam-steps { display: flex; gap: 8px; padding: 0; flex-wrap: wrap; list-style: none; margin: 0 0 24px; }
+.exam-steps li { padding: 7px 11px; border-radius: 8px; background: #edf4fb; color: #294866; font-size: 13px; }
+.exam-steps [aria-current="step"] { background: #086ea9; color: white; font-weight: 700; }
+.exam-wizard h3 { margin: 0 0 16px; }
+.exam-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+.exam-picker > div { min-width: 0; }
+.exam-question-list { padding: 0; list-style: none; margin: 0 0 16px; }
+.exam-question-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 0; border-bottom: 1px solid #dce9f1; }
+.exam-question-list div { min-width: 0; overflow-wrap: anywhere; }
+.exam-question-list span { display: block; margin-top: 4px; color: #526b84; font-size: 13px; }
+.exam-selection p { margin-bottom: 8px; }
+.exam-distribution button { margin-top: 14px; }
+.exam-dates { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 14px; }
+.exam-metadata { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; margin: 6px 0 22px; }
+.exam-metadata dt { font-size: 13px; color: #526b84; }
+.exam-metadata dd { margin: 3px 0 0; font-weight: 700; overflow-wrap: anywhere; }
+.exam-preview-questions > li { margin-bottom: 16px; }
+.exam-preview-questions p { margin: 4px 0; }
+
+@media (max-width: 850px) {
+  .exam-picker { grid-template-columns: minmax(0, 1fr); }
+}

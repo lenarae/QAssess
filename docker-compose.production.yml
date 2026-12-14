@@ -1,0 +1,229 @@
+x-app: &app
+  image: ${QASSESS_BACKEND_IMAGE:-qassess-backend-production:local}
+  read_only: true
+  tmpfs:
+    - /tmp:rw,nosuid,nodev,noexec,size=128m
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  pids_limit: 128
+  networks: [data]
+  environment: &app_env
+    DJANGO_SETTINGS_MODULE: config.production
+    DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY}
+    DJANGO_SECRET_KEY_FALLBACKS: ${DJANGO_SECRET_KEY_FALLBACKS:-}
+    QASSESS_MFA_KEY: ${QASSESS_MFA_KEY:-}
+    QASSESS_MFA_REQUIRED: ${QASSESS_MFA_REQUIRED:-0}
+    DJANGO_HSTS_SECONDS: ${DJANGO_HSTS_SECONDS:-3600}
+    DJANGO_HSTS_INCLUDE_SUBDOMAINS: ${DJANGO_HSTS_INCLUDE_SUBDOMAINS:-0}
+    ALLOWED_HOSTS: ${QASSESS_DOMAIN:?Set QASSESS_DOMAIN}
+    QASSESS_PUBLIC_URL: ${QASSESS_PUBLIC_URL:?Set QASSESS_PUBLIC_URL}
+    QASSESS_CACHE_URL: redis://cache:6379/0
+    DB_HOST: db
+    DB_NAME: qassess
+    DB_USER: qassess_app
+    DB_PASSWORD: ${QASSESS_DB_APP_PASSWORD:?Set QASSESS_DB_APP_PASSWORD}
+
+services:
+  db:
+    image: ${QASSESS_POSTGRES_IMAGE:-qassess-postgres-production:local}
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.postgres
+    user: "70:70"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=64m
+      - /var/run/postgresql:rw,nosuid,nodev,uid=70,gid=70,size=16m
+    environment:
+      POSTGRES_USER: qassess_admin
+      POSTGRES_DB: qassess
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      QASSESS_DB_APP_PASSWORD: ${QASSESS_DB_APP_PASSWORD:?Set QASSESS_DB_APP_PASSWORD}
+      QASSESS_DB_MIGRATION_PASSWORD: ${QASSESS_DB_MIGRATION_PASSWORD:?Set QASSESS_DB_MIGRATION_PASSWORD}
+      QASSESS_DB_BACKUP_PASSWORD: ${QASSESS_DB_BACKUP_PASSWORD:?Set QASSESS_DB_BACKUP_PASSWORD}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./deploy/init-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+    networks: [data]
+    restart: unless-stopped
+    mem_limit: 1g
+    cpus: 2
+    pids_limit: 200
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "qassess_admin", "-d", "qassess"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  cache:
+    image: ${QASSESS_REDIS_IMAGE:-qassess-redis-production:local}
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.redis
+    user: "999:999"
+    read_only: true
+    tmpfs:
+      - /data:rw,nosuid,nodev,noexec,size=32m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "noeviction"]
+    networks: [data]
+    restart: unless-stopped
+    mem_limit: 128m
+    pids_limit: 48
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  migrate:
+    <<: *app
+    environment:
+      <<: *app_env
+      DB_USER: qassess_migrator
+      DB_PASSWORD: ${QASSESS_DB_MIGRATION_PASSWORD:?Set QASSESS_DB_MIGRATION_PASSWORD}
+    command: ["python", "manage.py", "migrate", "--noinput"]
+    depends_on:
+      db: {condition: service_healthy}
+    mem_limit: 512m
+
+  backend:
+    <<: *app
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.production
+      args:
+        PIP_INDEX_URL: ${QASSESS_PIP_INDEX_URL:-https://pypi.org/simple}
+    environment:
+      <<: *app_env
+      QASSESS_EMAIL_ENABLED: ${QASSESS_EMAIL_ENABLED:-0}
+      EMAIL_HOST: ${EMAIL_HOST:-localhost}
+      EMAIL_PORT: ${EMAIL_PORT:-587}
+      EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
+      EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
+      EMAIL_USE_TLS: ${EMAIL_USE_TLS:-1}
+      DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-qassess@localhost}
+    networks: [edge-app, data]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      cache: {condition: service_healthy}
+    restart: unless-stopped
+    mem_limit: 768m
+    cpus: 2
+    healthcheck:
+      test: ["CMD", "python", "-m", "config.probe"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  edge:
+    image: ${QASSESS_EDGE_IMAGE:-qassess-edge-production:local}
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.edge
+    environment:
+      QASSESS_DOMAIN: ${QASSESS_DOMAIN:?Set QASSESS_DOMAIN}
+      QASSESS_PUBLIC_URL: ${QASSESS_PUBLIC_URL:?Set QASSESS_PUBLIC_URL}
+      QASSESS_TLS_ISSUER: ${QASSESS_TLS_ISSUER:-acme}
+      DJANGO_HSTS_SECONDS: ${DJANGO_HSTS_SECONDS:-3600}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=32m
+    volumes:
+      - certificates:/data
+      - edge_config:/config
+    ports:
+      - "${QASSESS_BIND_ADDRESS:-0.0.0.0}:${QASSESS_HTTP_PORT:-80}:8080"
+      - "${QASSESS_BIND_ADDRESS:-0.0.0.0}:${QASSESS_HTTPS_PORT:-443}:8443"
+    networks: [public, edge-app]
+    depends_on:
+      backend: {condition: service_healthy}
+    restart: unless-stopped
+    mem_limit: 256m
+    pids_limit: 64
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/livez"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+
+  attempt-expiry:
+    <<: *app
+    command: ["python", "manage.py", "expire_exam_attempts", "--watch"]
+    depends_on:
+      backend: {condition: service_healthy}
+    restart: unless-stopped
+    mem_limit: 512m
+    cpus: 1
+    healthcheck:
+      test: ["CMD", "python", "manage.py", "worker_health", "attempt-expiry"]
+      interval: 30s
+      timeout: 5s
+      retries: 4
+
+  report-exports:
+    <<: *app
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=384m
+    command: ["python", "manage.py", "process_report_exports", "--watch"]
+    depends_on:
+      backend: {condition: service_healthy}
+    restart: unless-stopped
+    mem_limit: 768m
+    cpus: 1
+    healthcheck:
+      test: ["CMD", "python", "manage.py", "worker_health", "report-exports", "--max-age", "900"]
+      interval: 30s
+      timeout: 5s
+      retries: 4
+
+  backup:
+    image: ${QASSESS_BACKUP_IMAGE:-qassess-backup-production:local}
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.backup
+    environment:
+      PGHOST: db
+      PGDATABASE: qassess
+      PGUSER: qassess_backup
+      PGPASSWORD: ${QASSESS_DB_BACKUP_PASSWORD:?Set QASSESS_DB_BACKUP_PASSWORD}
+      BACKUP_RECIPIENT: ${QASSESS_BACKUP_RECIPIENT:?Set an age public recipient}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=512m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - encrypted_backups:/backups
+    networks: [data]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    restart: unless-stopped
+    mem_limit: 768m
+    cpus: 1
+    pids_limit: 48
+    healthcheck:
+      test: ["CMD-SHELL", "test -s /backups/.latest-success && find /backups/.latest-success -mmin -$$((BACKUP_INTERVAL_SECONDS / 60 * 2 + 5)) | grep -q ."]
+      interval: 60s
+      timeout: 5s
+      retries: 5
+
+networks:
+  public:
+  edge-app:
+    internal: true
+  data:
+    internal: true
+
+volumes:
+  postgres:
+  certificates:
+  edge_config:
+  encrypted_backups:

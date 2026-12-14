@@ -1,0 +1,50 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="same-origin">
+  <title>Staff verification | QAssess</title>
+  <link rel="stylesheet" href="{% static 'assessments/staff-login.css' %}">
+</head>
+<body>
+  <header class="staff-header">
+    <div class="brand">
+      <img src="{% static 'assessments/quadrant-logo.png' %}" alt="" width="54" height="54">
+      <span><strong>QAssess</strong><small>Quadrant Assessment System</small></span>
+    </div>
+  </header>
+  <main>
+    <section class="login-card">
+      {% if recovery %}
+        <h1>Save your recovery codes</h1>
+        <p>Store these one-time codes securely. This is your only opportunity to view them.</p>
+        <ul>{% for code in recovery %}<li><code>{{ code }}</code></li>{% endfor %}</ul>
+        <p><a href="{{ next }}">Continue to staff administration</a></p>
+      {% elif contact %}
+        <h1>Staff verification required</h1>
+        <p>Contact the QAssess operator for an enrollment code.</p>
+      {% else %}
+        <h1>{% if enrolling %}Set up staff verification{% else %}Verify staff sign-in{% endif %}</h1>
+        {% if error %}<p class="form-error" role="alert">The code was invalid, expired or already used.</p>{% endif %}
+        {% if seed %}
+          <p>Add this key to your authenticator as a time-based account.</p>
+          <p><code>{{ seed }}</code></p>
+        {% endif %}
+        <form method="post">
+          {% csrf_token %}
+          {% if enrolling and not seed %}
+            <label for="grant">Enrollment code</label>
+            <input id="grant" name="grant" required maxlength="128" autocomplete="off">
+          {% else %}
+            <label for="code">{% if enrolling %}Authenticator code{% else %}Authenticator or recovery code{% endif %}</label>
+            <input id="code" name="code" required maxlength="128" autocomplete="one-time-code"{% if enrolling %} inputmode="numeric"{% endif %}>
+          {% endif %}
+          <button type="submit">Verify</button>
+        </form>
+      {% endif %}
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,9 @@
+FROM postgres:17-alpine
+RUN apk add --no-cache age \
+    && rm /usr/local/bin/gosu \
+    && mkdir -p /backups \
+    && chown 70:70 /backups
+COPY deploy/backup.sh /usr/local/bin/qassess-backup
+RUN chmod 0555 /usr/local/bin/qassess-backup
+USER 70:70
+ENTRYPOINT ["/usr/local/bin/qassess-backup"]

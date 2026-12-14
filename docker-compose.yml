@@ -4,7 +4,7 @@ services:
     environment:
       POSTGRES_DB: qassess
       POSTGRES_USER: qassess
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-qassess-local-only}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - qassess_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -14,26 +14,57 @@ services:
       retries: 10
 
   backend:
-    build: ./backend
-    environment:
-      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-local-development-only-change-me}
-      DEBUG: "1"
+    image: qassess-backend
+    build:
+      context: ./backend
+      args:
+        PIP_INDEX_URL: ${QASSESS_PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
+    environment: &backend_environment
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY in .env}
+      DEBUG: ${DJANGO_DEBUG:-1}
       DB_NAME: qassess
       DB_USER: qassess
-      DB_PASSWORD: ${POSTGRES_PASSWORD:-qassess-local-only}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       DB_HOST: db
       DB_PORT: "5432"
-      ALLOWED_HOSTS: localhost,127.0.0.1,backend
+      ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1,backend}
+      CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS-http://localhost:5173,http://127.0.0.1:5173}
+      QASSESS_EMAIL_ENABLED: ${QASSESS_EMAIL_ENABLED:-0}
+      QASSESS_PUBLIC_URL: ${QASSESS_PUBLIC_URL:-http://localhost:5173}
+      EMAIL_HOST: ${EMAIL_HOST:-localhost}
+      EMAIL_PORT: ${EMAIL_PORT:-587}
+      EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
+      EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
+      EMAIL_USE_TLS: ${EMAIL_USE_TLS:-1}
+      DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-qassess@localhost}
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
       db:
         condition: service_healthy
 
   frontend:
     build: ./frontend
+    environment:
+      QASSESS_BACKEND_URL: http://backend:8000
     ports:
-      - "5173:5173"
+      - "127.0.0.1:5173:5173"
+    depends_on:
+      - backend
+
+  attempt-expiry:
+    image: qassess-backend
+    environment: *backend_environment
+    command: ["python", "manage.py", "expire_exam_attempts", "--watch"]
+    restart: unless-stopped
+    depends_on:
+      - backend
+
+  report-exports:
+    image: qassess-backend
+    environment: *backend_environment
+    command: ["python", "manage.py", "process_report_exports", "--watch"]
+    restart: unless-stopped
     depends_on:
       - backend
 

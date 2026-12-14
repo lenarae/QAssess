@@ -1,0 +1,522 @@
+[
+  {
+    "category": "EDI",
+    "explanation": "Exchange structured business documents between systems",
+    "difficulty": "easy",
+    "marks": "1.00",
+    "is_active": false,
+    "text": "What is the main purpose of electronic data interchange (EDI)?",
+    "question_type": "single_choice",
+    "options": [
+      {
+        "text": "Exchange structured business documents between systems",
+        "is_correct": true
+      },
+      {
+        "text": "Compress scanned PDF files",
+        "is_correct": false
+      },
+      {
+        "text": "Encrypt every network packet",
+        "is_correct": false
+      },
+      {
+        "text": "Replace product identifiers",
+        "is_correct": false
+      }
+    ]
+  },
+  {
+    "category": "EDI",
+    "explanation": "Correct choices are ISA and GS.",
+    "difficulty": "medium",
+    "marks": "2.00",
+    "is_active": false,
+    "text": "Which identifiers are X12 envelope header segments?",
+    "question_type": "multiple_select",
+    "options": [
+      {
+        "text": "ISA",
+        "is_correct": true
+      },
+      {
+        "text": "GS",
+        "is_correct": true
+      },
+      {
+        "text": "UNH",
+        "is_correct": false
+      },
+      {
+        "text": "UNA",
+        "is_correct": false
+      }
+    ]
+  },
+  {
+    "category": "EDI",
+    "explanation": "ST opens a transaction set and SE closes it.",
+    "difficulty": "easy",
+    "marks": "1.00",
+    "is_active": false,
+    "text": "The X12 SE segment closes the transaction set that began with ST.",
+    "question_type": "true_false",
+    "correct_boolean": true
+  },
+  {
+    "category": "EDI",
+    "explanation": "Check interchange and transaction envelopes, validation errors, partner mapping and acknowledgment status.",
+    "difficulty": "medium",
+    "marks": "4.00",
+    "is_active": false,
+    "text": "How would you investigate an inbound X12 purchase order rejected before ERP import?",
+    "question_type": "descriptive",
+    "expected_answer": "Check interchange and transaction envelopes, validation errors, partner mapping and acknowledgment status.",
+    "evaluation_guidelines": "Explain how to isolate the failing stage and retry without duplicating the order."
+  },
+  {
+    "category": "EDI",
+    "explanation": "Illustrative training question.",
+    "difficulty": "medium",
+    "marks": "5.00",
+    "is_active": false,
+    "text": "Count populated fields. An extracted EDI segment contains fields separated by *. Count the nonempty fields after the segment identifier.",
+    "question_type": "programming",
+    "language": "python",
+    "input_description": "One segment with an identifier followed by up to 100 uppercase ASCII or numeric fields separated by *. Empty fields are allowed.",
+    "output_description": "Print the count of nonempty fields, excluding the identifier.",
+    "constraints": "The identifier is nonempty. Do not include a segment terminator.",
+    "sample_input": "N1*ST**123",
+    "sample_output": "2",
+    "test_cases": [
+      {
+        "input_data": "N1*ST**123",
+        "expected_output": "2"
+      },
+      {
+        "input_data": "REF**",
+        "expected_output": "0"
+      },
+      {
+        "input_data": "DTM*011*20261214",
+        "expected_output": "2"
+      }
+    ]
+  },
+  {
+    "category": "ACE",
+    "explanation": "Compute",
+    "difficulty": "easy",
+    "marks": "1.00",
+    "is_active": false,
+    "text": "Which IBM App Connect Enterprise node can use ESQL to transform a message tree?",
+    "question_type": "single_choice",
+    "options": [
+      {
+        "text": "Compute",
+        "is_correct": true
+      },
+      {
+        "text": "MQInput",
+        "is_correct": false
+      },
+      {
+        "text": "HTTPReply",
+        "is_correct": false
+      },
+      {
+        "text": "Trace",
+        "is_correct": false
+      }
+    ]
+  },
+  {
+    "category": "ACE",
+    "explanation": "Correct choices are Transform a message model and Route messages based on a field.",
+    "difficulty": "medium",
+    "marks": "2.00",
+    "is_active": false,
+    "text": "Which actions are common responsibilities of an ACE message flow?",
+    "question_type": "multiple_select",
+    "options": [
+      {
+        "text": "Transform a message model",
+        "is_correct": true
+      },
+      {
+        "text": "Route messages based on a field",
+        "is_correct": true
+      },
+      {
+        "text": "Replace the operating system scheduler",
+        "is_correct": false
+      },
+      {
+        "text": "Create a client browser session automatically",
+        "is_correct": false
+      }
+    ]
+  },
+  {
+    "category": "ACE",
+    "explanation": "InputRoot is the incoming tree. OutputRoot holds the outgoing tree built by the node.",
+    "difficulty": "easy",
+    "marks": "1.00",
+    "is_active": false,
+    "text": "In an ACE Compute node, InputRoot and OutputRoot refer to the same message tree.",
+    "question_type": "true_false",
+    "correct_boolean": false
+  },
+  {
+    "category": "ACE",
+    "explanation": "Inspect the parsed input tree, ESQL assignments, Compute mode and the serialized output. Trace only sanitized fields.",
+    "difficulty": "medium",
+    "marks": "4.00",
+    "is_active": false,
+    "text": "Describe how to trace a field that disappears between an ACE input node and an output node.",
+    "question_type": "descriptive",
+    "expected_answer": "Inspect the parsed input tree, ESQL assignments, Compute mode and the serialized output. Trace only sanitized fields.",
+    "evaluation_guidelines": "Identify a likely transformation failure and describe a test that confirms the fix."
+  },
+  {
+    "category": "ACE",
+    "explanation": "Illustrative training question.",
+    "difficulty": "medium",
+    "marks": "5.00",
+    "is_active": false,
+    "text": "Normalize an integration status. Map an incoming flow status character to its canonical status.",
+    "question_type": "programming",
+    "language": "python",
+    "input_description": "One uppercase ASCII character: A, R or a different letter.",
+    "output_description": "A becomes ACCEPTED, R becomes REJECTED, and any other letter becomes UNKNOWN.",
+    "constraints": "Exactly one letter is supplied.",
+    "sample_input": "A",
+    "sample_output": "ACCEPTED",
+    "test_cases": [
+      {
+        "input_data": "A",
+        "expected_output": "ACCEPTED"
+      },
+      {
+        "input_data": "R",
+        "expected_output": "REJECTED"
+      },
+      {
+        "input_data": "X",
+        "expected_output": "UNKNOWN"
+      }
+    ]
+  },
+  {
+    "category": "API",
+    "explanation": "201 Created",
+    "difficulty": "easy",
+    "marks": "1.00",
+    "is_active": false,
+    "text": "Which HTTP response status indicates successful creation of a resource?",
+    "question_type": "single_choice",
+    "options": [
+      {
+        "text": "201 Created",
+        "is_correct": true
+      },
+      {
+        "text": "204 No Content",
+        "is_correct": false
+      },
+      {
+        "text": "400 Bad Request",
+        "is_correct": false
+      },
+      {
+        "text": "503 Service Unavailable",
+        "is_correct": false
+      }
+    ]
+  },
+  {
+    "category": "API",
+    "explanation": "Correct choices are PUT and DELETE.",
+    "difficulty": "medium",
+    "marks": "2.00",
+    "is_active": false,
+    "text": "Which HTTP methods are defined as idempotent?",
+    "question_type": "multiple_select",
+    "options": [
+      {
+        "text": "PUT",
+        "is_correct": true
+      },
+      {
+        "text": "DELETE",
+        "is_correct": true
+      },
+      {
+        "text": "POST",
+        "is_correct": false
+      },
+      {
+        "text": "CONNECT",
+        "is_correct": false
+      }
+    ]
+  },
+  {
+    "category": "API",
+    "explanation": "401 signals missing or invalid authentication. 403 indicates that the server refuses access.",
+    "difficulty": "easy",
+    "marks": "1.00",
+    "is_active": false,
+    "text": "A server ordinarily returns HTTP 401 when a protected endpoint receives no valid authentication credentials.",
+    "question_type": "true_false",
+    "correct_boolean": true
+  },
+  {
+    "category": "API",
+    "explanation": "401 means valid authentication credentials are missing; 403 means the server refuses the request, for example because the caller lacks permission.",
+    "difficulty": "medium",
+    "marks": "4.00",
+    "is_active": false,
+    "text": "Explain the difference between 401 and 403 for a protected REST endpoint.",
+    "question_type": "descriptive",
+    "expected_answer": "401 means valid authentication credentials are missing; 403 means the server refuses the request, for example because the caller lacks permission.",
+    "evaluation_guidelines": "Explain each status and give an example using a bearer token."
+  },
+  {
+    "category": "API",
+    "explanation": "Illustrative training question.",
+    "difficulty": "medium",
+    "marks": "5.00",
+    "is_active": false,
+    "text": "Count successful API responses. Count HTTP statuses in the 2xx success range.",
+    "question_type": "programming",
+    "language": "python",
+    "input_description": "One line of space-separated HTTP status codes.",
+    "output_description": "Print the number of codes from 200 through 299 inclusive.",
+    "constraints": "One to 100 integers, each between 100 and 599.",
+    "sample_input": "200 404 201 503",
+    "sample_output": "2",
+    "test_cases": [
+      {
+        "input_data": "200 404 201 503",
+        "expected_output": "2"
+      },
+      {
+        "input_data": "199 200 299 300",
+        "expected_output": "2"
+      },
+      {
+        "input_data": "401 403",
+        "expected_output": "0"
+      }
+    ]
+  },
+  {
+    "category": "Fullstack",
+    "explanation": "label",
+    "difficulty": "easy",
+    "marks": "1.00",
+    "is_active": false,
+    "text": "Which HTML element labels a form control when its for attribute matches the control ID?",
+    "question_type": "single_choice",
+    "options": [
+      {
+        "text": "label",
+        "is_correct": true
+      },
+      {
+        "text": "legend",
+        "is_correct": false
+      },
+      {
+        "text": "section",
+        "is_correct": false
+      },
+      {
+        "text": "output",
+        "is_correct": false
+      }
+    ]
+  },
+  {
+    "category": "Fullstack",
+    "explanation": "Correct choices are Validate untrusted input on the server and Use parameters in SQL queries.",
+    "difficulty": "medium",
+    "marks": "2.00",
+    "is_active": false,
+    "text": "Which practices help prevent common full-stack data handling errors?",
+    "question_type": "multiple_select",
+    "options": [
+      {
+        "text": "Validate untrusted input on the server",
+        "is_correct": true
+      },
+      {
+        "text": "Use parameters in SQL queries",
+        "is_correct": true
+      },
+      {
+        "text": "Put database credentials in the browser bundle",
+        "is_correct": false
+      },
+      {
+        "text": "Trust a disabled browser button to enforce permissions",
+        "is_correct": false
+      }
+    ]
+  },
+  {
+    "category": "Fullstack",
+    "explanation": "The rendered value comes from state or props and the change handler updates the state.",
+    "difficulty": "easy",
+    "marks": "1.00",
+    "is_active": false,
+    "text": "In React, a controlled text input gets its current value from React state or props.",
+    "question_type": "true_false",
+    "correct_boolean": true
+  },
+  {
+    "category": "Fullstack",
+    "explanation": "Show a pending state in React and use a server-side idempotency key or uniqueness constraint to treat retries as the same operation.",
+    "difficulty": "medium",
+    "marks": "4.00",
+    "is_active": false,
+    "text": "How would you handle duplicate submissions for a React form that creates an order through a REST API?",
+    "question_type": "descriptive",
+    "expected_answer": "Show a pending state in React and use a server-side idempotency key or uniqueness constraint to treat retries as the same operation.",
+    "evaluation_guidelines": "Discuss client feedback, concurrent requests and a durable server-side safeguard."
+  },
+  {
+    "category": "Fullstack",
+    "explanation": "Illustrative training question.",
+    "difficulty": "medium",
+    "marks": "5.00",
+    "is_active": false,
+    "text": "Deduplicate record IDs. Remove duplicate record IDs while preserving the first occurrence order.",
+    "question_type": "programming",
+    "language": "python",
+    "input_description": "One line of space-separated positive integer IDs.",
+    "output_description": "Print the unique IDs in their original first-occurrence order, separated by single spaces.",
+    "constraints": "One to 100 IDs, each between 1 and 9999.",
+    "sample_input": "3 1 3 2 1",
+    "sample_output": "3 1 2",
+    "test_cases": [
+      {
+        "input_data": "3 1 3 2 1",
+        "expected_output": "3 1 2"
+      },
+      {
+        "input_data": "7 7 7",
+        "expected_output": "7"
+      },
+      {
+        "input_data": "4 2 1",
+        "expected_output": "4 2 1"
+      }
+    ]
+  },
+  {
+    "category": "DHL",
+    "explanation": "Identify a shipment in carrier systems",
+    "difficulty": "easy",
+    "marks": "1.00",
+    "is_active": false,
+    "text": "What is the main purpose of a shipment tracking number?",
+    "question_type": "single_choice",
+    "options": [
+      {
+        "text": "Identify a shipment in carrier systems",
+        "is_correct": true
+      },
+      {
+        "text": "Store the consignee's password",
+        "is_correct": false
+      },
+      {
+        "text": "Specify the vehicle's fuel type",
+        "is_correct": false
+      },
+      {
+        "text": "Replace customs paperwork",
+        "is_correct": false
+      }
+    ]
+  },
+  {
+    "category": "DHL",
+    "explanation": "Correct choices are Tracking number and Carrier identifier.",
+    "difficulty": "medium",
+    "marks": "2.00",
+    "is_active": false,
+    "text": "Which fields help reconcile an incoming shipment-status event with an existing shipment?",
+    "question_type": "multiple_select",
+    "options": [
+      {
+        "text": "Tracking number",
+        "is_correct": true
+      },
+      {
+        "text": "Carrier identifier",
+        "is_correct": true
+      },
+      {
+        "text": "Screen resolution of the sender",
+        "is_correct": false
+      },
+      {
+        "text": "Label printer toner level",
+        "is_correct": false
+      }
+    ]
+  },
+  {
+    "category": "DHL",
+    "explanation": "An in-transit event indicates movement through the network. A delivery event confirms delivery.",
+    "difficulty": "easy",
+    "marks": "1.00",
+    "is_active": false,
+    "text": "A shipment scan marked in transit is proof that the parcel reached the recipient.",
+    "question_type": "true_false",
+    "correct_boolean": false
+  },
+  {
+    "category": "DHL",
+    "explanation": "Retain the late event for history, compare timestamps or sequence numbers, and avoid reverting the current delivered state.",
+    "difficulty": "medium",
+    "marks": "4.00",
+    "is_active": false,
+    "text": "What should an integration do when an older shipment status event arrives after a newer delivered event?",
+    "question_type": "descriptive",
+    "expected_answer": "Retain the late event for history, compare timestamps or sequence numbers, and avoid reverting the current delivered state.",
+    "evaluation_guidelines": "Explain how to deduplicate retries, retain event history and handle exceptions."
+  },
+  {
+    "category": "DHL",
+    "explanation": "Illustrative training question.",
+    "difficulty": "medium",
+    "marks": "5.00",
+    "is_active": false,
+    "text": "Count delivered parcels. Count how many shipment events in a batch carry the delivered code D.",
+    "question_type": "programming",
+    "language": "python",
+    "input_description": "Space-separated uppercase shipment event codes D, T or E.",
+    "output_description": "Print the number of D codes.",
+    "constraints": "One to 100 codes. T means in transit and E means exception.",
+    "sample_input": "T D E D",
+    "sample_output": "2",
+    "test_cases": [
+      {
+        "input_data": "T D E D",
+        "expected_output": "2"
+      },
+      {
+        "input_data": "E T T",
+        "expected_output": "0"
+      },
+      {
+        "input_data": "D D D",
+        "expected_output": "3"
+      }
+    ]
+  }
+]

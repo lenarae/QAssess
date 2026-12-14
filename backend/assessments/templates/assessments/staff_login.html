@@ -1,0 +1,40 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Staff sign in | QAssess</title>
+  <link rel="stylesheet" href="{% static 'assessments/staff-login.css' %}">
+</head>
+<body>
+  <header class="staff-header">
+    <div class="brand">
+      <img src="{% static 'assessments/quadrant-logo.png' %}" alt="" width="54" height="54">
+      <span><strong>QAssess</strong><small>Quadrant Assessment System</small></span>
+    </div>
+  </header>
+  <main>
+    <section class="login-card" aria-labelledby="login-title">
+      <h1 id="login-title">Staff sign in</h1>
+      <p>Use your QAssess staff account to open the staff portal.</p>
+      {% if form.errors %}
+        <div class="form-error" role="alert">
+          {{ form.non_field_errors }}
+          {{ form.username.errors }}
+          {{ form.password.errors }}
+        </div>
+      {% endif %}
+      <form action="{{ app_path }}" method="post">
+        {% csrf_token %}
+        <label for="{{ form.username.id_for_label }}">Username</label>
+        {{ form.username }}
+        <label for="{{ form.password.id_for_label }}">Password</label>
+        {{ form.password }}
+        <input type="hidden" name="next" value="{{ next }}">
+        <button type="submit">Sign in</button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>
