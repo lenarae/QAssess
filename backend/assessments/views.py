@@ -2,6 +2,7 @@ from django.contrib.auth import logout
 from django.conf import settings
 from django.core.cache import cache
 from django.db import IntegrityError, connection, transaction
+from django.db.models import Q
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
 from django.views.decorators.cache import never_cache
@@ -14,6 +15,8 @@ from rest_framework.decorators import (
     throttle_classes,
 )
 from rest_framework.parsers import JSONParser
+from rest_framework.exceptions import PermissionDenied
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny, IsAdminUser
 from rest_framework.response import Response
 from config.operations import event
@@ -116,6 +119,31 @@ def staff_dashboard(request):
         },
         "csrf_token": get_token(request),
     })
+
+
+@never_cache
+@api_view(["GET"])
+@permission_classes([IsAdminUser])
+def staff_candidates(request):
+    if not request.user.has_perm("assessments.view_candidate"):
+        raise PermissionDenied()
+    records = Candidate.objects.order_by("-created_at", "-pk")
+    search = request.query_params.get("search", "").strip()[:254]
+    if search:
+        records = records.filter(Q(name__icontains=search) | Q(employee_id__icontains=search) | Q(email__icontains=search))
+    paginator = PageNumberPagination()
+    paginator.page_size = 25
+    page = paginator.paginate_queryset(records.values("id", "name", "employee_id", "email", "category__code", "created_at"), request)
+    return paginator.get_paginated_response(page)
+
+
+@never_cache
+@api_view(["GET"])
+@permission_classes([IsAdminUser])
+def staff_categories(request):
+    if not request.user.has_perm("assessments.view_category"):
+        raise PermissionDenied()
+    return Response(CategorySerializer(Category.objects.all(), many=True).data)
 
 
 @never_cache

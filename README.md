@@ -16,6 +16,8 @@ Candidates register with their name, employee ID, email, and assessment category
 
 The branded staff dashboard uses Django admin sign-in and the same staff session. A staff account needs `assessments.view_candidate` or `assessments.view_category` for the corresponding dashboard total and read-only list. Grant these permissions through a Django group for routine accounts and reserve the superuser for administration.
 
+Open **Candidates** or **Categories** from the staff dashboard to view the lists inside QAssess. The direct URLs are `/admin/candidates/` and `/admin/categories/`.
+
 `GET /api/categories/` lists categories and `POST /api/candidates/register/` accepts JSON with `name`, `employee_id`, `email`, and `category` (the category code). The database enforces case-insensitive uniqueness on employee ID and email. Valid submissions and duplicates return the same acknowledgement to protect candidate privacy. Duplicates leave the existing record intact. Registration grants no candidate login or exam access.
 
 A future employee roster can match on normalized employee ID and confirm the associated email. The candidate table remains the record of submitted registration details.

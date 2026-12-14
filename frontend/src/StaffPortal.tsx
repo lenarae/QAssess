@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, ClipboardList, Layers3, LogOut, ShieldCheck, UsersRound } from "lucide-react";
 import logo from "./assets/quadrant-logo.png";
+import StaffRecords from "./StaffRecords";
 import ExamManagement from "./exams/ExamManagement";
 import InvitationManagement, { type InvitationPermissions } from "./exams/InvitationManagement";
 import EvaluationQueue from "./evaluation/EvaluationQueue";
@@ -26,7 +27,8 @@ const isExamManagement = /^\/admin\/exams\/?$/.test(window.location.pathname);
 const isInvitationManagement = /^\/admin\/invitations\/?$/.test(window.location.pathname);
 const isEvaluation = /^\/admin\/evaluations\/?$/.test(window.location.pathname);
 const isReporting = /^\/admin\/reporting\/?$/.test(window.location.pathname);
-const isModule = isQuestionBank || isExamManagement || isInvitationManagement || isEvaluation || isReporting;
+const records = /^\/admin\/(candidates|categories)\/?$/.exec(window.location.pathname)?.[1] as "candidates" | "categories" | undefined;
+const isModule = isQuestionBank || isExamManagement || isInvitationManagement || isEvaluation || isReporting || !!records;
 const signInUrl = "/django-admin/login/?next=" + encodeURIComponent(isModule ? window.location.pathname + window.location.search : "/admin/");
 
 export default function StaffPortal() {
@@ -79,8 +81,8 @@ export default function StaffPortal() {
   }
 
   const items = [
-    { title: "Candidates", count: dashboard?.candidate_count, icon: UsersRound, href: "/django-admin/assessments/candidate/" },
-    { title: "Categories", count: dashboard?.category_count, icon: Layers3, href: "/django-admin/assessments/category/" },
+    { title: "Candidates", count: dashboard?.candidate_count, icon: UsersRound, href: "/admin/candidates/" },
+    { title: "Categories", count: dashboard?.category_count, icon: Layers3, href: "/admin/categories/" },
   ].filter(item => item.count != null);
 
   return (
@@ -106,7 +108,7 @@ export default function StaffPortal() {
       <section className={isModule ? "staff-content staff-question-content" : "staff-content"}
         aria-labelledby="staff-title" aria-busy={status === "loading"}>
         {status === "ready" && isModule && <a className="staff-admin-link" href="/admin/">Staff portal</a>}
-        <h1 id="staff-title">{isReporting ? "Analytics and Results" : isEvaluation ? "Evaluation" : isInvitationManagement ? "Invitation Management" : isExamManagement ? "Exam Management" : isQuestionBank ? "Question Bank" : "Staff portal"}</h1>
+        <h1 id="staff-title">{records === "candidates" ? "Candidates" : records === "categories" ? "Categories" : isReporting ? "Analytics and Results" : isEvaluation ? "Evaluation" : isInvitationManagement ? "Invitation Management" : isExamManagement ? "Exam Management" : isQuestionBank ? "Question Bank" : "Staff portal"}</h1>
         {error && <p className="form-error" role="alert">{error}</p>}
         {status === "loading" && <p role="status">Loading staff portal…</p>}
         {status === "error" && (
@@ -146,6 +148,11 @@ export default function StaffPortal() {
           dashboard.reporting_permissions?.view
             ? <Reporting csrf={dashboard.csrf_token} permissions={dashboard.reporting_permissions} />
             : <p>Your account does not have reporting permission.</p>
+        )}
+        {status === "ready" && records && dashboard && (
+          (records === "candidates" ? dashboard.candidate_count : dashboard.category_count) != null
+            ? <StaffRecords kind={records} />
+            : <p>Your account does not have permission to view {records}.</p>
         )}
         {status === "ready" && !isModule && dashboard && (
           <>
@@ -199,7 +206,6 @@ export default function StaffPortal() {
                 </a>
               )}
             </div>
-            <a className="staff-admin-link" href="/django-admin/">Open Django administration <ArrowRight size={16} aria-hidden="true" /></a>
           </>
         )}
       </section>

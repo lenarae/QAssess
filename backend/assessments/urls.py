@@ -21,6 +21,8 @@ urlpatterns = [
     path("categories/", views.categories, name="categories"),
     path("candidates/register/", views.register_candidate, name="register_candidate"),
     path("staff/dashboard/", views.staff_dashboard, name="staff_dashboard"),
+    path("staff/candidates/", views.staff_candidates, name="staff_candidates"),
+    path("staff/categories/", views.staff_categories, name="staff_categories"),
     path("staff/logout/", views.staff_logout, name="staff_logout"),
     path("delivery/session/", delivery_views.delivery_session),
     path("delivery/session/open/", delivery_views.start_open_session),

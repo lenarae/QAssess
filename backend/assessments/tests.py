@@ -122,6 +122,24 @@ class StaffAdminTests(TestCase):
         self.assertIsNone(response.json()["category_count"])
         self.assertIn("no-store", response["Cache-Control"])
 
+    def test_staff_record_lists_require_their_own_permissions(self):
+        candidates = reverse("staff_candidates")
+        categories = reverse("staff_categories")
+        for user in (None, self.non_staff, self.staff):
+            if user:
+                self.client.force_login(user)
+            for url in (candidates, categories):
+                self.assertEqual(self.client.get(url).status_code, 403)
+
+        self.staff.user_permissions.add(Permission.objects.get(codename="view_candidate"))
+        response = self.client.get(candidates, {"search": "EMP-101"})
+        self.assertEqual(response.json()["results"][0]["employee_id"], "EMP-101")
+        self.assertIn("no-store", response["Cache-Control"])
+        self.assertEqual(self.client.get(candidates, {"search": "missing"}).json()["count"], 0)
+        self.assertEqual(self.client.get(categories).status_code, 403)
+        self.staff.user_permissions.add(Permission.objects.get(codename="view_category"))
+        self.assertIn("EDI", {row["code"] for row in self.client.get(categories).json()})
+
     def test_staff_logout_requires_csrf_and_ends_the_session(self):
         client = Client(enforce_csrf_checks=True)
         client.force_login(self.staff)
