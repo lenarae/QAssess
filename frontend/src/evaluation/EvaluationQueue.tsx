@@ -19,8 +19,8 @@ export default function EvaluationQueue({ csrf, permissions }: { csrf: string; p
   const [categories, setCategories] = useState<Category[]>([]);
   const [rows, setRows] = useState<Page<EvaluationRow> | null>(null);
   const [detail, setDetail] = useState<EvaluationDetail | null>(null);
-  const [filters, setFilters] = useState(emptyFilters);
-  const [applied, setApplied] = useState(emptyFilters);
+  const [filters, setFilters] = useState(() => ({ ...emptyFilters, search: new URLSearchParams(location.search).get("search") ?? "" }));
+  const [applied, setApplied] = useState(filters);
   const [page, setPage] = useState(1);
   const [reload, setReload] = useState(0);
   const [loading, setLoading] = useState(true);

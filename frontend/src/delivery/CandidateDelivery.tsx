@@ -34,7 +34,7 @@ export default function CandidateDelivery() {
   async function resume(id: string) {
     const result = await request<Attempt>(`${delivery}attempts/${id}/`);
     if (result.submitted) {
-      try { sessionStorage.removeItem(draftKey(id)); } catch { /* Storage may be unavailable. */ }
+      try { localStorage.removeItem(draftKey(id)); } catch { /* Storage may be unavailable. */ }
       setSubmitted(true);
       setAttempt(null);
     } else {

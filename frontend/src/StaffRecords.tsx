@@ -18,7 +18,9 @@ type CandidatePage = {
   results: Candidate[];
 };
 
-export default function StaffRecords({ kind }: { kind: "candidates" | "categories" }) {
+export default function StaffRecords({ kind, canView, canRegister, csrf }: {
+  kind: "candidates" | "categories"; canView: boolean; canRegister: boolean; csrf: string;
+}) {
   const candidates = kind === "candidates";
   const [draft, setDraft] = useState(() => new URLSearchParams(location.search).get("search") ?? "");
   const [search, setSearch] = useState(draft);
@@ -27,8 +29,22 @@ export default function StaffRecords({ kind }: { kind: "candidates" | "categorie
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [registering, setRegistering] = useState(canRegister && new URLSearchParams(location.search).has("register"));
+  const [registrationError, setRegistrationError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [refresh, setRefresh] = useState(0);
 
   useEffect(() => {
+    if (!canRegister || !candidates) return;
+    const controller = new AbortController();
+    request<Category[]>("/api/categories/", { signal: controller.signal }).then(setCategories)
+      .catch(failure => { if (!controller.signal.aborted) setRegistrationError(message(failure)); });
+    return () => controller.abort();
+  }, [canRegister, candidates]);
+
+  useEffect(() => {
+    if (!canView) { setLoading(false); return; }
     const controller = new AbortController();
     const options = { signal: controller.signal, cache: "no-store" as const };
     setLoading(true);
@@ -47,7 +63,24 @@ export default function StaffRecords({ kind }: { kind: "candidates" | "categorie
       if (!controller.signal.aborted) setLoading(false);
     });
     return () => controller.abort();
-  }, [candidates, page, search]);
+  }, [canView, candidates, page, search, refresh]);
+
+  async function register(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true);
+    setRegistrationError("");
+    try {
+      const result = await request<{ detail: string }>("/api/staff/candidates/", {
+        method: "POST", headers: { "X-CSRFToken": csrf, "Content-Type": "application/json" },
+        body: JSON.stringify(Object.fromEntries(new FormData(event.currentTarget))),
+      });
+      setNotice(result.detail);
+      setRegistering(false);
+      setPage(1);
+      setRefresh(value => value + 1);
+    } catch (failure) { setRegistrationError(message(failure)); }
+    finally { setSaving(false); }
+  }
 
   function applySearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -56,7 +89,23 @@ export default function StaffRecords({ kind }: { kind: "candidates" | "categorie
   }
 
   return <div className="question-bank"><section className="staff-card question-panel">
-    {candidates && <form className="question-filters" onSubmit={applySearch}>
+    {notice && <p className="question-notice" role="status">{notice}</p>}
+    {canRegister && !registering && <button className="staff-primary" type="button" onClick={() => setRegistering(true)}>Register Candidate</button>}
+    {registering && <form className="question-filters" onSubmit={register}>
+      <h2>Register candidate</h2>
+      <div className="question-grid">
+        <label>Full name<input name="name" maxLength={150} required /></label>
+        <label>Employee ID<input name="employee_id" maxLength={64} required /></label>
+        <label>Email<input name="email" type="email" maxLength={254} required /></label>
+        <label>Category<select name="category" required defaultValue=""><option value="">Choose a category</option>
+          {categories.map(category => <option key={category.code} value={category.code}>{category.label}</option>)}
+        </select></label>
+      </div>
+      {registrationError && <p className="form-error" role="alert">{registrationError}</p>}
+      <div className="question-actions"><button className="staff-primary" disabled={saving || !categories.length}>Register</button>
+        <button className="secondary-button" type="button" disabled={saving} onClick={() => setRegistering(false)}>Cancel</button></div>
+    </form>}
+    {candidates && canView && <form className="question-filters" onSubmit={applySearch}>
       <label>Search candidates
         <input type="search" maxLength={254} value={draft} placeholder="Name, employee ID or email"
           onChange={event => setDraft(event.target.value)} />

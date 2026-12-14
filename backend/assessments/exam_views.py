@@ -15,7 +15,7 @@ from .exam_serializers import ExamListSerializer, ExamSerializer, ExamVersionSer
 from .exam_services import (
     ExamConflict, distribution_for, exam_configuration, publish_exam, replace_questions, require_state, selected_ids,
 )
-from .models import Exam, ExamVersion, Question
+from .models import Exam, ExamAttempt, ExamVersion, Question
 from .question_serializers import QuestionSerializer
 from .question_views import QuestionPagination
 
@@ -93,12 +93,18 @@ class ExamViewSet(viewsets.ModelViewSet):
             queryset = queryset.filter(Q(title__icontains=term) | Q(description__icontains=term))
         if "status" in criteria:
             queryset = queryset.filter(status_filter(criteria["status"], self.now))
+        if self.request.query_params.get("recent_runs") == "1":
+            queryset = queryset.filter(Q(state=Exam.State.DRAFT) | status_filter(Exam.State.PUBLISHED, self.now))
         latest = ExamVersion.objects.filter(exam_id=OuterRef("pk")).order_by("-number")
+        candidate_counts = ExamAttempt.objects.filter(exam_id=OuterRef("pk")).order_by().values("exam_id").annotate(
+            total=Count("candidate", distinct=True),
+        ).values("total")
         return queryset.annotate(
             draft_count=Count("selections"), draft_marks=Sum("selections__question__marks"),
             version_number=Subquery(latest.values("number")[:1]),
             version_count=Subquery(latest.values("question_count")[:1]),
             version_marks=Subquery(latest.values("total_marks")[:1]),
+            candidate_count=Subquery(candidate_counts[:1]),
         ).order_by("-created_at", "-id")
 
     @transaction.atomic

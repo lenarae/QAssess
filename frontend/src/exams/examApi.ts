@@ -31,6 +31,7 @@ export type ExamSummary = Pick<ExamConfiguration,
   status: ExamStatus;
   state: Exclude<ExamStatus, "expired">;
   question_count: number;
+  candidate_count?: number;
   total_marks: string;
   latest_version: number | null;
   created_at: string;

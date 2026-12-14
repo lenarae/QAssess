@@ -9,11 +9,11 @@ type Invitation = {
 };
 type Challenge = { id: string; employee_id: string; email: string; expires_at: string; invitation: number | null };
 const url = "/api/staff/invitations/";
-const examParam = new URLSearchParams(window.location.search).get("exam");
 
 export default function InvitationManagement({ csrf, permissions, canViewCandidates }: {
   csrf: string; permissions: InvitationPermissions; canViewCandidates: boolean;
 }) {
+  const examParam = new URLSearchParams(window.location.search).get("exam");
   const [invitations, setInvitations] = useState<Page<Invitation> | null>(null);
   const [challenges, setChallenges] = useState<Page<Challenge> | null>(null);
   const [page, setPage] = useState(1);
@@ -27,11 +27,13 @@ export default function InvitationManagement({ csrf, permissions, canViewCandida
   const [issuedCode, setIssuedCode] = useState<{ code: string; expires_at: string; invitation: number | null }>();
   const [examSearch, setExamSearch] = useState("");
   const [selectedExam, setSelectedExam] = useState(examParam ?? "");
-  const [examChoices, setExamChoices] = useState<{ id: number; title: string }[]>([]);
+  const [examChoices, setExamChoices] = useState<{ id: number; title: string; category__code: string }[]>([]);
   const [candidateSearch, setCandidateSearch] = useState("");
   const [candidateChoices, setCandidateChoices] = useState<{ id: number; name: string; employee_id: string; email: string }[]>([]);
   const [recipient, setRecipient] = useState("");
   const [selectedCandidate, setSelectedCandidate] = useState("");
+  const [latestInvite, setLatestInvite] = useState<Invitation>();
+  const [bundleText, setBundleText] = useState("");
 
   useEffect(() => {
     if (!permissions.add) return;
@@ -72,7 +74,7 @@ export default function InvitationManagement({ csrf, permissions, canViewCandida
     }));
     void Promise.all(tasks).catch(failure => { if (!controller.signal.aborted) setError(message(failure)); });
     return () => controller.abort();
-  }, [permissions.view, permissions.change, page, codePage, reload]);
+  }, [permissions.view, permissions.change, page, codePage, reload, examParam]);
 
   function perform<T>(path: string, data: object = {}) {
     return request<T>(url + path, {
@@ -94,6 +96,7 @@ export default function InvitationManagement({ csrf, permissions, canViewCandida
         expires_at: new Date(String(values.get("expires_at"))).toISOString(), max_attempts: Number(values.get("max_attempts")),
       });
       if (invitation.link) setLinks(previous => ({ ...previous, [invitation.id]: invitation.link! }));
+      setLatestInvite(invitation);
       setPage(1);
       setNotice("Invitation created. Copy the link from this page.");
       setReload(value => value + 1);
@@ -117,6 +120,8 @@ export default function InvitationManagement({ csrf, permissions, canViewCandida
     setNotice("");
     try {
       const result = await perform<Invitation>(`${invitation.id}/${name}/`, expiry ? { expires_at: expiry } : {});
+      if (latestInvite?.id === invitation.id) setLatestInvite(undefined);
+      setBundleText("");
       if (issuedCode?.invitation === invitation.id) setIssuedCode(undefined);
       setLinks(previous => {
         const next = { ...previous };
@@ -148,9 +153,40 @@ export default function InvitationManagement({ csrf, permissions, canViewCandida
     catch { setNotice("Clipboard unavailable. Select and copy the link manually."); }
   }
 
+  async function copyBundle(invitation: Invitation) {
+    if (busy || !window.confirm(`Confirm you independently verified ${invitation.email}. This issues a fresh link and invalidates the previous link.`)) return;
+    setBusy(true);
+    setError("");
+    setBundleText("");
+    try {
+      const bundle = await perform<{ title: string; category: string; link: string; code: string; expires_at: string }>(
+        `${invitation.id}/bundle/`, { identity_checked: true },
+      );
+      setLinks(previous => ({ ...previous, [invitation.id]: bundle.link }));
+      setIssuedCode(undefined);
+      const payload = `${bundle.title} (${bundle.category})\n${bundle.link}\nVerification code: ${bundle.code}\nExpires: ${dateLabel(bundle.expires_at)}`;
+      try {
+        await navigator.clipboard.writeText(payload);
+        setNotice("Invitation link and code copied.");
+      } catch {
+        setBundleText(payload);
+        setNotice("Clipboard access is unavailable. Copy the invitation message below.");
+      }
+    } catch (failure) {
+      setError(message(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return <div className="question-bank">
     {error && <p role="alert" className="form-error">{error}</p>}
     {notice && <p role="status" className="question-notice">{notice}</p>}
+    {bundleText && <label>Invitation message<textarea readOnly value={bundleText} rows={4} onFocus={event => event.target.select()} /></label>}
+    {latestInvite && permissions.change && <div className="staff-card question-actions">
+      <span>Invitation created for {latestInvite.email}</span>
+      <button type="button" className="staff-primary" disabled={busy} onClick={() => void copyBundle(latestInvite)}>Copy Invite + Code</button>
+    </div>}
     {invitations && <section className="question-grid staff-metrics" aria-label="Invitation totals">
       <div className="staff-card question-summary-card"><strong>Total invitations</strong><span>{invitations.count}</span></div>
       {challenges && <div className="staff-card question-summary-card" data-tone="warning">
@@ -168,7 +204,7 @@ export default function InvitationManagement({ csrf, permissions, canViewCandida
           <label>Search published exams<input type="search" value={examSearch} onChange={e => setExamSearch(e.target.value)} /></label>
           <label>Exam<select name="exam" required value={selectedExam} onChange={event => setSelectedExam(event.target.value)}>
             <option value="">Choose an exam</option>
-            {examChoices.map(exam => <option key={exam.id} value={exam.id}>{exam.title}</option>)}
+            {examChoices.map(exam => <option key={exam.id} value={exam.id}>{exam.title} ({exam.category__code})</option>)}
           </select></label>
           {canViewCandidates && <>
             <label>Search registered candidates<input type="search" value={candidateSearch}
@@ -214,6 +250,8 @@ export default function InvitationManagement({ csrf, permissions, canViewCandida
               {invitation.status.replace(/_/g, " ")}
             </span><small className="staff-subtext">{invitation.delivery_state.replace(/_/g, " ")}</small></td>
             <td>{permissions.change && invitation.status !== "revoked" && <div className="question-actions">
+              {(invitation.status === "pending" || invitation.status === "opened") && <button className="secondary-button" disabled={busy}
+                onClick={() => void copyBundle(invitation)}>Copy Invite + Code</button>}
               <button className="secondary-button" disabled={busy} onClick={() => void action(invitation, "reissue")}>Reissue</button>
               {enabled && <button className="secondary-button" disabled={busy || invitation.status === "expired"} onClick={() => void action(invitation, "resend")}>Resend email</button>}
               <button className="secondary-button question-delete" disabled={busy} onClick={() => void action(invitation, "revoke")}>Revoke</button>

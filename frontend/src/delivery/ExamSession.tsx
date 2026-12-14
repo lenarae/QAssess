@@ -7,7 +7,7 @@ export const draftKey = (id: string) => `qassess-attempt-draft:${id}`;
 
 function restoreDraft(attempt: AttemptData) {
   try {
-    const saved = JSON.parse(sessionStorage.getItem(draftKey(attempt.id)) ?? "{}");
+    const saved = JSON.parse(localStorage.getItem(draftKey(attempt.id)) ?? "{}");
     const answers: Answers = {};
     for (const question of attempt.questions ?? []) {
       const key = String(question.id);
@@ -16,9 +16,14 @@ function restoreDraft(attempt: AttemptData) {
         answers[key] = answer;
       }
     }
-    return { answers, events: Array.isArray(saved.events) ? saved.events.slice(0, 100) as string[] : [] };
+    return {
+      answers, events: Array.isArray(saved.events) ? saved.events.slice(0, 100) as string[] : [],
+      returns: Array.isArray(saved.returns) ? saved.returns.slice(0, 100) as string[] : [],
+      active: typeof saved.active === "string" ? saved.active : null,
+      warned: saved.warned === true,
+    };
   } catch {
-    return { answers: {}, events: [] };
+    return { answers: {}, events: [], returns: [], active: null, warned: false };
   }
 }
 
@@ -34,6 +39,10 @@ export default function ExamSession({ attempt, csrf, onSubmitted }: {
   const [submitting, setSubmitting] = useState(false);
   const pending = useRef<Answers>(draft.answers);
   const tabEvents = useRef(draft.events);
+  const tabReturns = useRef(draft.returns);
+  const activeTabEvent = useRef<string | null>(draft.active);
+  const [warned, setWarned] = useState(draft.warned);
+  const warnedRef = useRef(draft.warned);
   const currentAnswers = useRef(answers);
   const busy = useRef(false);
   const finished = useRef(false);
@@ -48,7 +57,7 @@ export default function ExamSession({ attempt, csrf, onSubmitted }: {
     deadline.current = performance.now() + Date.parse(result.deadline) - Date.parse(result.server_now);
     if (result.submitted && !finished.current) {
       finished.current = true;
-      try { sessionStorage.removeItem(draftKey(attempt.id)); } catch { /* Storage may be unavailable. */ }
+      try { localStorage.removeItem(draftKey(attempt.id)); } catch { /* Storage may be unavailable. */ }
       onSubmitted();
     }
   }
@@ -69,18 +78,24 @@ export default function ExamSession({ attempt, csrf, onSubmitted }: {
 
   function persistDraft() {
     try {
-      sessionStorage.setItem(draftKey(attempt.id), JSON.stringify({ answers: pending.current, events: tabEvents.current }));
+      localStorage.setItem(draftKey(attempt.id), JSON.stringify({
+        answers: currentAnswers.current, events: tabEvents.current, returns: tabReturns.current,
+        active: activeTabEvent.current, warned: warnedRef.current,
+      }));
     } catch { /* Backend saving remains available. */ }
   }
 
   async function flush() {
-    if (busy.current || stopping.current || finished.current || (!Object.keys(pending.current).length && !tabEvents.current.length)) return;
+    if (busy.current || stopping.current || finished.current ||
+        (!Object.keys(pending.current).length && !tabEvents.current.length && !tabReturns.current.length)) return;
     const batch = pending.current;
     const events = tabEvents.current;
+    const returns = tabReturns.current;
     busy.current = true;
     setSaveState("Saving…");
     try {
-      const result = await write<AttemptData>(`attempts/${attempt.id}/`, csrf, { answers: batch, tab_events: events }, "PATCH");
+      const result = await write<AttemptData>(`attempts/${attempt.id}/`, csrf,
+        { answers: batch, tab_events: events, tab_returns: returns }, "PATCH");
       for (const key of Object.keys(batch)) {
         if (pending.current[key]?.revision === batch[key].revision) {
           const rest = { ...pending.current };
@@ -89,6 +104,7 @@ export default function ExamSession({ attempt, csrf, onSubmitted }: {
         }
       }
       tabEvents.current = tabEvents.current.filter(id => !events.includes(id));
+      tabReturns.current = tabReturns.current.filter(id => !returns.includes(id));
       persistDraft();
       applyServerTime(result);
       setSaveState(Object.keys(pending.current).length ? "Changes pending" : "All changes saved");
@@ -103,17 +119,38 @@ export default function ExamSession({ attempt, csrf, onSubmitted }: {
 
   useEffect(() => {
     const autosave = window.setInterval(() => void flush(), 15000);
-    const onVisibilityChange = () => {
-      if (document.visibilityState !== "hidden" || finished.current || stopping.current) return;
+    const leave = () => {
+      if (activeTabEvent.current || finished.current || stopping.current) return;
       if (tabEvents.current.length < 100 && typeof crypto.randomUUID === "function") {
-        tabEvents.current = [...tabEvents.current, crypto.randomUUID()];
+        activeTabEvent.current = crypto.randomUUID();
+        tabEvents.current = [...tabEvents.current, activeTabEvent.current];
       }
+      warnedRef.current = true;
+      setWarned(true);
       persistDraft();
       void flush();
     };
+    const returnToExam = () => {
+      if (document.visibilityState === "hidden" || !activeTabEvent.current || finished.current) return;
+      if (tabReturns.current.length < 100) tabReturns.current = [...tabReturns.current, activeTabEvent.current];
+      activeTabEvent.current = null;
+      persistDraft();
+      void flush();
+    };
+    const onVisibilityChange = () => document.visibilityState === "hidden" ? leave() : returnToExam();
+    if (document.hasFocus()) returnToExam();
     void flush();
     document.addEventListener("visibilitychange", onVisibilityChange);
-    return () => { window.clearInterval(autosave); document.removeEventListener("visibilitychange", onVisibilityChange); };
+    window.addEventListener("blur", leave);
+    window.addEventListener("focus", returnToExam);
+    window.addEventListener("online", flush);
+    return () => {
+      window.clearInterval(autosave);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("blur", leave);
+      window.removeEventListener("focus", returnToExam);
+      window.removeEventListener("online", flush);
+    };
   }, [attempt.id, csrf]);
 
   function change(patch: Partial<Answer>) {
@@ -134,7 +171,7 @@ export default function ExamSession({ attempt, csrf, onSubmitted }: {
     try {
       while (busy.current) await new Promise(resolve => window.setTimeout(resolve, 100));
       const result = await write<AttemptData>(`attempts/${attempt.id}/`, csrf, {
-        answers: pending.current, tab_events: tabEvents.current,
+        answers: pending.current, tab_events: tabEvents.current, tab_returns: tabReturns.current,
       });
       applyServerTime(result);
     } catch (failure) {
@@ -143,6 +180,11 @@ export default function ExamSession({ attempt, csrf, onSubmitted }: {
       stopping.current = false;
       setSubmitting(false);
     }
+  }
+
+  function navigateQuestion(position: number) {
+    void flush();
+    setIndex(position);
   }
 
   const selected = Array.isArray(answer.value) ? answer.value : [];
@@ -160,6 +202,7 @@ export default function ExamSession({ attempt, csrf, onSubmitted }: {
       </strong>
     </div>
     <p role="status">{saveState}</p>
+    {warned && <p className="form-error" role="status">The exam lost focus. Stay on this page while you work.</p>}
     {error && <p role="alert" className="form-error">{error}</p>}
     <nav className="candidate-palette" aria-label="Question palette">
       {questions.map((item, position) => {
@@ -167,7 +210,7 @@ export default function ExamSession({ attempt, csrf, onSubmitted }: {
         return <button key={item.id} type="button" className="secondary-button" aria-current={position === index ? "step" : undefined}
           aria-label={`Question ${position + 1}${state?.review ? ", marked for review" : ""}`}
           data-answered={state?.value != null && state.value !== "" && (!Array.isArray(state.value) || state.value.length > 0)}
-          onClick={() => setIndex(position)}>{position + 1}{state?.review ? " •" : ""}</button>;
+          onClick={() => navigateQuestion(position)}>{position + 1}{state?.review ? " •" : ""}</button>;
       })}
     </nav>
     <fieldset className="question-fields" disabled={submitting || remaining === 0}>
@@ -196,8 +239,8 @@ export default function ExamSession({ attempt, csrf, onSubmitted }: {
         onChange={event => change({ review: event.target.checked })} /> Mark for review</label>
     </fieldset>
     <div className="question-actions">
-      <button className="secondary-button" disabled={index === 0} onClick={() => setIndex(index - 1)}>Previous question</button>
-      <button className="secondary-button" disabled={index === questions.length - 1} onClick={() => setIndex(index + 1)}>Next question</button>
+      <button className="secondary-button" disabled={index === 0} onClick={() => navigateQuestion(index - 1)}>Previous question</button>
+      <button className="secondary-button" disabled={index === questions.length - 1} onClick={() => navigateQuestion(index + 1)}>Next question</button>
       <button className="staff-primary" disabled={submitting || remaining === 0} onClick={() => void submit()}>Submit assessment</button>
     </div>
   </section>;

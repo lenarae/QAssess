@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { message, request } from "./questions/questionApi";
 import type { Dashboard } from "./StaffPortal";
 
-type Department = { id: number; code: string; label: string };
+type Department = { id: number; code: string; label: string; default_passing_score: string; is_archived: boolean };
 
 export default function StaffDepartments({ dashboard, counts }: { dashboard: Dashboard; counts?: Record<string, number> }) {
   const [rows, setRows] = useState<Department[]>([]);
@@ -54,6 +54,7 @@ export default function StaffDepartments({ dashboard, counts }: { dashboard: Das
     {loading && <p role="status">Loading categories…</p>}
     <ul className="staff-departments">{rows.map(row => <li key={row.id}>
       <span className="staff-status">{row.code}</span><span>{row.label}</span>
+      {row.is_archived && <span className="staff-status">Archived</span>}
       {counts && <small>{counts[row.code] ?? 0} questions</small>}
       {permissions.change && <button type="button" className="secondary-button"
         aria-label={`Edit ${row.code}`} onClick={() => { setError(""); setEditing(row); }}>Edit</button>}
@@ -61,9 +62,14 @@ export default function StaffDepartments({ dashboard, counts }: { dashboard: Das
     {editing !== undefined && <dialog ref={dialog} className="staff-card staff-modal" onClose={() => setEditing(undefined)}>
       <h2>{editing ? "Edit category" : "Add category"}</h2>
       <form onSubmit={save}>
-        <label>Code<input name="code" defaultValue={editing?.code} disabled={!!editing}
+        <label>Department code<input name="code" defaultValue={editing?.code} disabled={!!editing}
           required maxLength={16} pattern="[A-Z0-9][A-Z0-9_\-]*" /></label>
-        <label>Name<input name="label" defaultValue={editing?.label} required maxLength={100} /></label>
+        <label>Full label<input name="label" defaultValue={editing?.label} required maxLength={100} /></label>
+        <label>Default passing score (%)<input name="default_passing_score" type="number" min="0" max="100" step="0.01"
+          defaultValue={editing?.default_passing_score ?? "70.00"} required /></label>
+        <label>Status<select name="is_archived" defaultValue={String(editing?.is_archived ?? false)}>
+          <option value="false">Active</option><option value="true">Archived</option>
+        </select></label>
         {error && <p className="form-error" role="alert">{error}</p>}
         <div className="question-actions"><button className="staff-primary" disabled={busy}>Save category</button>
           <button className="secondary-button" type="button" disabled={busy} onClick={() => dialog.current?.close()}>Cancel</button></div>

@@ -6,7 +6,7 @@ from .models import Category
 class CategorySerializer(serializers.ModelSerializer):
     class Meta:
         model = Category
-        fields = ["code", "label"]
+        fields = ["code", "label", "default_passing_score", "is_archived"]
 
 
 class CandidateRegistrationSerializer(serializers.Serializer):

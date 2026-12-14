@@ -128,7 +128,11 @@ export default function ExamWizard({ exam, categories, csrfToken, canPublish, on
         <label>Exam title<input maxLength={200} value={fields.title} onChange={event => update("title", event.target.value)} /></label>
         <label>Category<select value={fields.category} onChange={event => {
           if (questions.length && !window.confirm("Change category and clear the selected questions?")) return;
-          update("category", event.target.value);
+          const category = categories.find(item => item.code === event.target.value);
+          setFields(previous => ({
+            ...previous, category: event.target.value,
+            passing_percentage: !savedId && category?.default_passing_score ? category.default_passing_score : previous.passing_percentage,
+          }));
           update("distribution", { ...EMPTY_DISTRIBUTION });
           setQuestions([]);
         }}>

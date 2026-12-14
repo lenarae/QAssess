@@ -16,17 +16,21 @@ class ExamListSerializer(serializers.ModelSerializer):
     question_count = serializers.SerializerMethodField()
     total_marks = serializers.SerializerMethodField()
     latest_version = serializers.SerializerMethodField()
+    candidate_count = serializers.SerializerMethodField()
 
     class Meta:
         model = Exam
         fields = [
             "id", "title", "category", "duration_minutes", "passing_percentage", "max_attempts",
             "starts_at", "ends_at", "status", "state", "question_count", "total_marks",
-            "latest_version", "created_by", "created_at", "updated_at", "access_mode",
+            "latest_version", "created_by", "created_at", "updated_at", "access_mode", "candidate_count",
         ]
 
     def get_status(self, exam):
         return exam.status_at(self.context.get("now"))
+
+    def get_candidate_count(self, exam):
+        return getattr(exam, "candidate_count", None) or 0
 
     def get_latest_version(self, exam):
         if hasattr(exam, "version_number"):

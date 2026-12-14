@@ -25,7 +25,7 @@ export type EvaluationQuestion = {
   execution?: { status: string; passed_cases: number; failed_cases: number; disabled_reason: string };
 };
 export type EvaluationDetail = EvaluationRow & {
-  tab_switches: string[];
+  tab_switches: { left_tab_at: string; returned_at: string | null }[];
   revision: number | null; questions: EvaluationQuestion[]; result: Result | null; previous_results: Result[];
 };
 export type EvaluationAudit = {

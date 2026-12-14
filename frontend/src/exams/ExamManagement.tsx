@@ -21,7 +21,8 @@ export default function ExamManagement({ csrfToken, permissions }: {
   csrfToken: string;
   permissions: ExamPermissions;
 }) {
-  const [screen, setScreen] = useState<Screen>({ type: "list" });
+  const [screen, setScreen] = useState<Screen>(() => permissions.add && new URLSearchParams(location.search).has("create")
+    ? { type: "wizard", exam: null } : { type: "list" });
   const [categories, setCategories] = useState<Category[]>([]);
   const [totals, setTotals] = useState<ExamTotals | null>(null);
   const [list, setList] = useState<Page<ExamSummary> | null>(null);
@@ -67,6 +68,21 @@ export default function ExamManagement({ csrfToken, permissions }: {
   function refresh() {
     setReload(value => value + 1);
   }
+
+  useEffect(() => {
+    const id = new URLSearchParams(location.search).get("exam");
+    if (!permissions.view || !id || !/^\d+$/.test(id)) return;
+    const controller = new AbortController();
+    request<Exam>(`${examUrl}${id}/`, { signal: controller.signal })
+      .then(exam => {
+        if (!controller.signal.aborted) {
+          const configure = new URLSearchParams(location.search).has("configure");
+          setScreen(configure && permissions.change && exam.state === "draft" ? { type: "wizard", exam } : { type: "details", exam });
+        }
+      })
+      .catch(failure => { if (!controller.signal.aborted) setOperationError(message(failure)); });
+    return () => controller.abort();
+  }, [permissions.view, permissions.change]);
 
   function go(next: Screen) {
     setOperationError("");

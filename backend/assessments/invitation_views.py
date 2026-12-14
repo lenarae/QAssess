@@ -2,6 +2,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.decorators import method_decorator
@@ -12,7 +13,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
 from .delivery_attempts import invitation_available
-from .delivery_security import DeliveryConflict, InvitationStaff, challenge_code, code_hash, new_token, send_message, token_hash
+from .delivery_security import DeliveryConflict, InvitationStaff, bundle_code_hash, challenge_code, code_hash, new_token, send_message, token_hash
 from .models import Candidate, CandidateChallenge, Exam, ExamInvitation
 from .question_views import QuestionPagination
 
@@ -91,11 +92,31 @@ class InvitationViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                 raise DeliveryConflict("Choose a new expiry to reissue this expired invitation.")
             raw = new_token()
             invitation.token_hash = token_hash(raw)
+            invitation.bundle_code_hash = ""
             if expiry is not None:
                 invitation.expires_at = expiry
             invitation.delivery_state = "not_requested"
             invitation.save(update_fields=["token_hash", "expires_at", "delivery_state"])
         return invitation, invitation_link(raw)
+
+    @action(detail=True, methods=["post"], url_path="bundle")
+    @transaction.atomic
+    def issue_bundle(self, request, pk=None):
+        if request.data.get("identity_checked") is not True:
+            raise ValidationError({"detail": "Confirm independent verification of the recipient first."})
+        invitation = get_object_or_404(ExamInvitation.objects.select_for_update().select_related("version"), pk=pk)
+        if invitation.status not in {"pending", "opened"} or invitation.attempts_used:
+            raise DeliveryConflict("A bundle can only be issued before the assessment starts.")
+        raw, code = new_token(), challenge_code()
+        invitation.token_hash = token_hash(raw)
+        invitation.bundle_code_hash = bundle_code_hash(invitation, code)
+        invitation.delivery_state = "not_requested"
+        invitation.save(update_fields=["token_hash", "bundle_code_hash", "delivery_state"])
+        config = invitation.version.configuration
+        return Response({
+            "link": invitation_link(raw), "code": code, "expires_at": invitation.expires_at,
+            "title": config["title"], "category": config["category"],
+        })
 
     @action(detail=True, methods=["post"])
     def reissue(self, request, pk=None):
@@ -135,9 +156,8 @@ class InvitationViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         search = request.query_params.get("search", "").strip()[:200]
         exams = Exam.objects.filter(
             state=Exam.State.PUBLISHED, access_mode=Exam.Access.INVITATION, ends_at__gt=timezone.now(),
-            title__icontains=search,
-        ).order_by("title", "pk")
-        return Response(list(exams.values("id", "title")[:30]))
+        ).filter(Q(title__icontains=search) | Q(category__code__icontains=search) | Q(category__label__icontains=search))
+        return Response(list(exams.order_by("title", "pk").values("id", "title", "category__code")[:30]))
 
     @action(detail=False, methods=["get"])
     def challenges(self, request):

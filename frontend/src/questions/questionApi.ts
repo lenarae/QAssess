@@ -12,7 +12,7 @@ export const LANGUAGES = {
 
 export type QuestionType = keyof typeof QUESTION_TYPES;
 export type Difficulty = keyof typeof DIFFICULTIES;
-export type Category = { code: string; label: string };
+export type Category = { code: string; label: string; default_passing_score?: string };
 export type QuestionPermissions = Record<"view" | "add" | "change" | "delete", boolean>;
 export type QuestionSummary = {
   id: number;

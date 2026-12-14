@@ -6,7 +6,7 @@ import CandidateDelivery from "./delivery/CandidateDelivery";
 import "./styles.css";
 
 const { pathname, search, hash } = window.location;
-const staffRoute = /^\/(admin|staff)(\/(?:candidates|categories|questions|exams|invitations|evaluations|reporting|settings))?\/?$/.exec(pathname);
+const staffRoute = /^\/(admin|staff)(\/(?:candidates|categories|questions|exams|invitations|evaluations|reporting|analytics|settings))?\/?$/.exec(pathname);
 const isDelivery = /^\/(?:assessment|invite)\/?$/.test(pathname);
 
 if (staffRoute?.[2] === "/categories") {

@@ -19,7 +19,7 @@ from .delivery_attempts import (
     start_attempt, version_available,
 )
 from .delivery_security import (
-    CandidateCSRF, DeliveryConflict, DeliveryThrottle, challenge_code, code_hash, new_token,
+    CandidateCSRF, DeliveryConflict, DeliveryThrottle, bundle_code_hash, challenge_code, code_hash, new_token,
     send_message, token_hash,
 )
 from .models import Candidate, CandidateChallenge, Category, Exam, ExamAttempt, ExamInvitation
@@ -123,11 +123,12 @@ def request_verification(request):
             session_nonce=nonce, identity=identity, invitation=invitation, invitation_hash=pending["hash"] if pending else "",
             expires_at=now + timedelta(minutes=15),
         )
-        if settings.QASSESS_EMAIL_ENABLED:
+        email_code = settings.QASSESS_EMAIL_ENABLED and not (invitation and invitation.bundle_code_hash)
+        if email_code:
             code = challenge_code()
             challenge.code_hash = code_hash(challenge, code)
             challenge.save(update_fields=["code_hash"])
-    emailed = settings.QASSESS_EMAIL_ENABLED and send_message(data["email"], "QAssess verification code", f"Your verification code is {code}. It expires in 15 minutes.")
+    emailed = email_code and send_message(data["email"], "QAssess verification code", f"Your verification code is {code}. It expires in 15 minutes.")
     return Response({"challenge": challenge.pk, "delivery": "email" if emailed else "staff"}, status=202)
 
 
@@ -162,6 +163,8 @@ def start_open_session(request):
     serializer = CandidateRegistrationSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     data = serializer.validated_data
+    if data["category"].is_archived:
+        raise ValidationError({"category": "Choose an active category."})
     identity = {key: data[key] for key in ("name", "email", "employee_id")}
     identity["category_id"] = data["category"].pk
     try:
@@ -197,10 +200,7 @@ def verify_identity(request):
             now = timezone.now()
             if not challenge or challenge.consumed_at or challenge.expires_at <= now or challenge.failures >= 5:
                 raise PermissionDenied("This code is no longer available. Request a new code.")
-            if not challenge.code_hash or not constant_time_compare(challenge.code_hash, code_hash(challenge, code)):
-                challenge.failures += 1
-                challenge.save(update_fields=["failures"])
-                return Response({"detail": "The verification code is invalid."}, status=400)
+            challenge_valid = bool(challenge.code_hash and constant_time_compare(challenge.code_hash, code_hash(challenge, code)))
             invitation = None
             if challenge.invitation_id:
                 # Lock an associated candidate before locking the invitation.
@@ -213,9 +213,18 @@ def verify_identity(request):
                 ).first()
                 if not invitation_available(invitation, now) or invitation.attempts_used >= invitation.max_attempts:
                     raise PermissionDenied("This invitation is no longer available.")
+            bundle_valid = bool(invitation and invitation.bundle_code_hash and
+                                constant_time_compare(invitation.bundle_code_hash, bundle_code_hash(invitation, code)))
+            if not challenge_valid and not bundle_valid:
+                challenge.failures += 1
+                challenge.save(update_fields=["failures"])
+                return Response({"detail": "The verification code is invalid."}, status=400)
             identity = challenge.identity
             identity["category_id"] = Category.objects.get(code=identity["category"]).pk
             candidate = associate_candidate(identity, invitation)
+            if invitation and invitation.bundle_code_hash:
+                invitation.bundle_code_hash = ""
+                invitation.save(update_fields=["bundle_code_hash"])
             challenge.consumed_at = now
             challenge.save(update_fields=["consumed_at"])
     except IntegrityError as error:
@@ -306,12 +315,23 @@ def attempt(request, attempt_id):
             tab_events = serializers.ListField(
                 child=serializers.UUIDField(), max_length=100,
             ).run_validation(request.data.get("tab_events", []))
-            if tab_events:
+            tab_returns = serializers.ListField(
+                child=serializers.UUIDField(), max_length=100,
+            ).run_validation(request.data.get("tab_returns", []))
+            if tab_events or tab_returns:
                 logged = dict(record.tab_events)
                 for event_id in tab_events:
                     if len(logged) >= 200:
                         break
-                    logged.setdefault(str(event_id), now.isoformat())
+                    logged.setdefault(str(event_id), {"left_tab_at": now.isoformat(), "returned_at": None})
+                for event_id in tab_returns:
+                    key = str(event_id)
+                    if key in logged:
+                        event = logged[key]
+                        if isinstance(event, str):
+                            event = {"left_tab_at": event, "returned_at": None}
+                        if event["returned_at"] is None:
+                            logged[key] = {**event, "returned_at": now.isoformat()}
                 if logged != record.tab_events:
                     record.tab_events = logged
                     record.save(update_fields=["tab_events"])

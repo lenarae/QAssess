@@ -145,13 +145,29 @@ class DeliveryTests(APITestCase):
         url = f"/api/delivery/attempts/{attempt_id}/"
         event_id = str(uuid4())
         for _ in range(2):
-            response = self.candidate.patch(url, {"tab_events": [event_id]}, format="json", HTTP_X_CSRFTOKEN=self.csrf)
+            response = self.candidate.patch(url, {"tab_events": [event_id], "tab_returns": [event_id]}, format="json", HTTP_X_CSRFTOKEN=self.csrf)
             self.assertEqual(response.status_code, 200)
             self.assertNotIn("tab_events", response.data)
         self.assertEqual(self.post(f"attempts/{attempt_id}/", {}).status_code, 200)
         detail = self.staff.get(f"/api/staff/evaluations/{attempt_id}/")
         self.assertEqual(detail.status_code, 200)
         self.assertEqual(len(detail.data["tab_switches"]), 1)
+        self.assertIsNotNone(detail.data["tab_switches"][0]["returned_at"])
+
+    def test_manual_bundle_rotates_and_consumes_the_code_once(self):
+        invitation = self.invitation()
+        url = f"/api/staff/invitations/{invitation['id']}/bundle/"
+        self.assertEqual(self.staff.post(url, {}, format="json").status_code, 400)
+        response = self.staff.post(url, {"identity_checked": True}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.post("invitation/exchange/", {"token": invitation["link"].split("#")[1]}).status_code, 404)
+        self.assertEqual(self.post("invitation/exchange/", {"token": response.data["link"].split("#")[1]}).status_code, 200)
+        requested = self.post("verification/request/", self.identity)
+        self.assertEqual(requested.status_code, 202)
+        code = {"challenge": requested.data["challenge"], "code": response.data["code"]}
+        self.assertEqual(self.post("verification/confirm/", code).status_code, 200)
+        self.assertEqual(self.post("verification/confirm/", code).status_code, 403)
+        self.assertEqual(ExamInvitation.objects.get(pk=invitation["id"]).bundle_code_hash, "")
 
     def test_invitation_token_restriction_rotation_and_pinned_version(self):
         created = self.invitation()

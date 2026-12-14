@@ -97,7 +97,16 @@ export default function GradingDetail({ detail, csrf, permissions, onSaved, onBa
   const [auditPage, setAuditPage] = useState(1);
   const [auditError, setAuditError] = useState("");
   const [auditLoad, setAuditLoad] = useState(0);
+  const [integrityAlerts, setIntegrityAlerts] = useState(false);
   const question = detail.questions[index];
+
+  useEffect(() => {
+    const controller = new AbortController();
+    request<{ integrity_alerts: boolean }>("/api/staff/settings/", { signal: controller.signal })
+      .then(value => { if (!controller.signal.aborted) setIntegrityAlerts(value.integrity_alerts); })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -111,11 +120,14 @@ export default function GradingDetail({ detail, csrf, permissions, onSaved, onBa
     <section className="staff-card question-panel">
       <button className="secondary-button" onClick={onBack}>Back to queue</button>
       <h2>{detail.exam}</h2>
+      {integrityAlerts && detail.tab_switches.length > 0 && <p className="form-error">
+        Exam visibility changed during this attempt. Review the events below.
+      </p>}
       <details>
         <summary>Tab visibility events ({detail.tab_switches.length})</summary>
         <p>These browser-reported signals can include switching tabs, minimizing the window, or refreshing.</p>
-        {!!detail.tab_switches.length && <ul>{detail.tab_switches.map((timestamp, index) =>
-          <li key={index}>{dateLabel(timestamp)}</li>,
+        {!!detail.tab_switches.length && <ul>{detail.tab_switches.map((event, index) =>
+          <li key={index}>Left {dateLabel(event.left_tab_at)} / {event.returned_at ? `Returned ${dateLabel(event.returned_at)}` : "Return not recorded"}</li>,
         )}</ul>}
       </details>
       <p>{detail.candidate} · {detail.employee_id} · {detail.category} · Exam version {detail.version}</p>

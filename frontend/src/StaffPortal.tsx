@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { ArrowRight, LogOut, Moon, ShieldCheck, Sun } from "lucide-react";
+import { useEffect, useState, type MouseEvent } from "react";
+import { ArrowRight, ChevronDown, LogOut, Moon, ShieldCheck, UserRound } from "lucide-react";
 import logo from "./assets/quadrant-logo.png";
 import StaffRecords from "./StaffRecords";
 import ExamManagement from "./exams/ExamManagement";
@@ -17,6 +17,9 @@ import "./staffTheme.css";
 
 export type Dashboard = {
   username: string;
+  can_register_candidate: boolean;
+  avatar?: string;
+  theme?: "light" | "dark" | "";
   is_superuser: boolean;
   category_permissions: { add: boolean; change: boolean };
   candidate_count: number | null;
@@ -29,20 +32,42 @@ export type Dashboard = {
   reporting_permissions: ReportingPermissions;
 };
 
-const isQuestionBank = /^\/admin\/questions\/?$/.test(window.location.pathname);
-const isExamManagement = /^\/admin\/exams\/?$/.test(window.location.pathname);
-const isInvitationManagement = /^\/admin\/invitations\/?$/.test(window.location.pathname);
-const isEvaluation = /^\/admin\/evaluations\/?$/.test(window.location.pathname);
-const isReporting = /^\/admin\/reporting\/?$/.test(window.location.pathname);
-const isSettings = /^\/admin\/settings\/?$/.test(window.location.pathname);
-const records = /^\/admin\/(candidates|categories)\/?$/.exec(window.location.pathname)?.[1] as "candidates" | "categories" | undefined;
-const isModule = isQuestionBank || isExamManagement || isInvitationManagement || isEvaluation || isReporting || isSettings || !!records;
-const signInUrl = "/django-admin/login/?next=" + encodeURIComponent(isModule ? window.location.pathname + window.location.search : "/admin/");
-const pageTitle = records === "candidates" ? "Candidates" : records === "categories" ? "Categories"
-  : isReporting ? "Analytics and Results" : isEvaluation ? "Evaluation" : isInvitationManagement ? "Invitation Management"
-  : isExamManagement ? "Exam Management" : isQuestionBank ? "Question Bank" : isSettings ? "Settings" : "Staff portal";
-
 export default function StaffPortal() {
+  const [route, setRoute] = useState(() => location.pathname + location.search);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const path = route.split("?")[0].replace(/\/?$/, "/");
+  const isQuestionBank = path === "/admin/questions/";
+  const isExamManagement = path === "/admin/exams/";
+  const isInvitationManagement = path === "/admin/invitations/";
+  const isEvaluation = path === "/admin/evaluations/";
+  const isReporting = path === "/admin/analytics/" || path === "/admin/reporting/";
+  const isSettings = path === "/admin/settings/";
+  const records = path === "/admin/candidates/" ? "candidates" : undefined;
+  const isModule = path !== "/admin/";
+  const signInUrl = "/django-admin/login/?next=" + encodeURIComponent(route);
+  const pageTitle = records ? "Candidates" : isReporting ? "Analytics and Results" : isEvaluation ? "Evaluation"
+    : isInvitationManagement ? "Invitation Hub" : isExamManagement ? "Exam Management"
+    : isQuestionBank ? "Question Bank" : isSettings ? "Profile & Account Settings" : "Staff portal";
+
+  useEffect(() => {
+    const sync = () => { setRoute(location.pathname + location.search); setProfileOpen(false); };
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+  }, []);
+
+  function navigate(event: MouseEvent<HTMLElement>) {
+    if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
+        !(event.target instanceof Element)) return;
+    const anchor = event.target.closest("a");
+    if (!anchor || anchor.target || anchor.hasAttribute("download") || anchor.origin !== location.origin ||
+        !/^\/admin(?:\/(?:exams|questions|candidates|evaluations|invitations|reporting|analytics|settings))?\/?$/.test(anchor.pathname)) return;
+    event.preventDefault();
+    history.pushState(null, "", anchor.href);
+    setRoute(anchor.pathname + anchor.search);
+    setProfileOpen(false);
+    window.scrollTo(0, 0);
+    if (anchor.hash) requestAnimationFrame(() => document.getElementById(anchor.hash.slice(1))?.scrollIntoView());
+  }
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     try {
       const saved = localStorage.getItem("qassess-staff-theme");
@@ -71,6 +96,7 @@ export default function StaffPortal() {
         const data: Dashboard = await response.json();
         if (!controller.signal.aborted) {
           setDashboard(data);
+          if (data.theme) setTheme(data.theme);
           setStatus("ready");
         }
       })
@@ -90,8 +116,7 @@ export default function StaffPortal() {
         headers: { "X-CSRFToken": dashboard.csrf_token },
       });
       if (!response.ok) throw new Error("Sign-out failed");
-      setDashboard(null);
-      setStatus("signed-out");
+      window.location.assign(signInUrl);
     } catch {
       setError("Sign-out failed. Refresh this page and try again.");
     } finally {
@@ -103,10 +128,13 @@ export default function StaffPortal() {
     const next = theme === "dark" ? "light" : "dark";
     setTheme(next);
     try { localStorage.setItem("qassess-staff-theme", next); } catch { /* Optional persistence. */ }
+    if (dashboard) void fetch("/api/staff/settings/", { method: "PATCH",
+      headers: { "Content-Type": "application/json", "X-CSRFToken": dashboard.csrf_token }, body: JSON.stringify({ theme: next }),
+    }).then(response => { if (!response.ok) throw new Error(); }).catch(() => setError("Theme changed in this browser. Account preference could not be saved."));
   }
 
   return (
-    <main className="page-shell staff-shell" data-theme={theme}>
+    <main className="page-shell staff-shell" data-theme={theme} onClick={navigate} onKeyDown={e => { if (e.key === "Escape") setProfileOpen(false); }}>
       <header className="topbar staff-topbar">
         <a className="brand" href="/admin/" aria-label="QAssess staff home">
           <img className="brand-mark" src={logo} alt="" />
@@ -119,18 +147,24 @@ export default function StaffPortal() {
           {dashboard && <>
             <StaffSearch dashboard={dashboard} />
             <StaffAlerts refresh={alertRefresh} />
-            <span className="staff-account">{dashboard.username}</span>
+            <div className="staff-profile-menu">
+              <button className="secondary-button staff-profile-trigger" type="button" aria-expanded={profileOpen}
+                onClick={() => setProfileOpen(value => !value)}>
+                {dashboard.avatar ? <img className="staff-avatar" src={dashboard.avatar} alt="" /> : <span className="staff-avatar"><UserRound size={17} /></span>}
+                <span><small>Staff Portal</small><strong>{dashboard.username}</strong></span><ChevronDown size={15} aria-hidden="true" />
+              </button>
+              {profileOpen && <div className="staff-card staff-popup" aria-label="Profile menu">
+                <a href="/admin/settings/">Profile &amp; Preferences</a>
+                <a href="/">Switch to Candidate Portal</a>
+                <button type="button" role="switch" aria-checked={theme === "dark"} className="secondary-button staff-theme-switch" onClick={toggleTheme}>
+                  <Moon size={16} aria-hidden="true" /> Dark Mode <span className="staff-switch-track" aria-hidden="true" />
+                </button>
+                <button className="secondary-button question-delete" onClick={signOut} disabled={signingOut}>
+                  <LogOut size={16} aria-hidden="true" /> {signingOut ? "Signing out…" : "Sign out"}
+                </button>
+              </div>}
+            </div>
           </>}
-          <a href="/">Candidate portal</a>
-          <button type="button" className="secondary-button staff-action" aria-pressed={theme === "dark"} onClick={toggleTheme}>
-            {theme === "dark" ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
-            {theme === "dark" ? "Light mode" : "Dark mode"}
-          </button>
-          {dashboard && (
-            <button className="secondary-button staff-action" onClick={signOut} disabled={signingOut}>
-              <LogOut size={16} aria-hidden="true" /> {signingOut ? "Signing out…" : "Sign out"}
-            </button>
-          )}
         </div>
       </header>
       {dashboard && <nav className="staff-workspace-nav" aria-label="Staff workspace">
@@ -138,16 +172,16 @@ export default function StaffPortal() {
           { name: "Dashboard", href: "/admin/", show: true },
           { name: "Exams", href: "/admin/exams/", show: dashboard.exam_permissions.view || dashboard.exam_permissions.add },
           { name: "Question Bank", href: "/admin/questions/", show: dashboard.question_permissions.view || dashboard.question_permissions.add },
-          { name: "Candidates", href: "/admin/candidates/", show: dashboard.candidate_count != null },
+          { name: "Candidates", href: "/admin/candidates/", show: dashboard.candidate_count != null || dashboard.can_register_candidate },
           { name: "Evaluations", href: "/admin/evaluations/", show: dashboard.evaluation_permissions.view },
           { name: "Invitation Hub", href: "/admin/invitations/", show: Object.values(dashboard.invitation_permissions).some(Boolean) },
-          { name: "Analytics", href: "/admin/reporting/", show: dashboard.reporting_permissions.view },
-          { name: "Settings", href: "/admin/settings/", show: true },
+          { name: "Analytics & Reports", href: "/admin/analytics/", show: dashboard.reporting_permissions.view },
+
         ].filter(tab => tab.show).map(tab => <a key={tab.href} href={tab.href}
-          aria-current={window.location.pathname.replace(/\/?$/, "/") === tab.href ? "page" : undefined}>{tab.name}</a>)}
+          aria-current={(isReporting && tab.href === "/admin/analytics/" || path === tab.href) ? "page" : undefined}>{tab.name}</a>)}
       </nav>}
 
-      <section className={isModule ? "staff-content staff-question-content" : "staff-content"}
+      <section key={route} className={isModule ? "staff-content staff-question-content" : "staff-content"}
         aria-labelledby="staff-title" aria-busy={status === "loading"}>
         <h1 id="staff-title">{pageTitle}</h1>
         {error && <p className="form-error" role="alert">{error}</p>}
@@ -192,11 +226,12 @@ export default function StaffPortal() {
             : <p>Your account does not have reporting permission.</p>
         )}
         {status === "ready" && records && dashboard && (
-          (records === "candidates" ? dashboard.candidate_count : dashboard.category_count) != null
-            ? <StaffRecords kind={records} />
+          (dashboard.candidate_count != null || dashboard.can_register_candidate)
+            ? <StaffRecords kind={records} canView={dashboard.candidate_count != null}
+              canRegister={dashboard.can_register_candidate} csrf={dashboard.csrf_token} />
             : <p>Your account does not have permission to view {records}.</p>
         )}
-        {status === "ready" && isSettings && dashboard && <StaffSettings csrf={dashboard.csrf_token}
+        {status === "ready" && isSettings && dashboard && <StaffSettings csrf={dashboard.csrf_token} theme={theme} toggleTheme={toggleTheme} canEditEmployee={dashboard.is_superuser} onAvatar={avatar => setDashboard(previous => previous ? { ...previous, avatar } : previous)}
           onSaved={() => setAlertRefresh(value => value + 1)} />}
         {status === "ready" && !isModule && dashboard && <StaffHome dashboard={dashboard} />}
       </section>

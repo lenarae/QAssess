@@ -84,6 +84,10 @@ def code_hash(challenge, code):
     return salted_hmac("qassess.candidate.verification", f"{challenge.pk}:{code}", algorithm="sha256").hexdigest()
 
 
+def bundle_code_hash(invitation, code):
+    return salted_hmac("qassess.invitation.bundle", f"{invitation.pk}:{invitation.token_hash}:{code}", algorithm="sha256").hexdigest()
+
+
 def send_message(email, subject, body):
     try:
         return send_mail(subject, body, settings.DEFAULT_FROM_EMAIL, [email], fail_silently=True) == 1

@@ -8,6 +8,8 @@ from uuid import uuid4
 class Category(models.Model):
     code = models.CharField(max_length=16, unique=True)
     label = models.CharField(max_length=100)
+    default_passing_score = models.DecimalField(max_digits=5, decimal_places=2, default=70)
+    is_archived = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["id"]
@@ -22,6 +24,14 @@ class StaffPreference(models.Model):
     departments = models.ManyToManyField(Category, blank=True)
     evaluation_alerts = models.BooleanField(default=True)
     invitation_alerts = models.BooleanField(default=True)
+    submission_alerts = models.BooleanField(default=False)
+    digest_alerts = models.BooleanField(default=False)
+    expiry_alerts = models.BooleanField(default=False)
+    integrity_alerts = models.BooleanField(default=True)
+    bio = models.CharField(max_length=500, blank=True)
+    employee_id = models.CharField(max_length=64, blank=True)
+    avatar = models.TextField(blank=True)
+    theme = models.CharField(max_length=5, blank=True)
 
 
 class Candidate(models.Model):
@@ -200,6 +210,7 @@ class ExamInvitation(models.Model):
     candidate = models.ForeignKey(Candidate, null=True, blank=True, on_delete=models.PROTECT)
     email = models.EmailField()
     token_hash = models.CharField(max_length=64, unique=True)
+    bundle_code_hash = models.CharField(max_length=64, blank=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField()

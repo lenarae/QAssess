@@ -107,7 +107,11 @@ def detail_payload(attempt):
             }
         questions.append(question)
     return queue_row(attempt) | {
-        "revision": revision, "questions": questions, "tab_switches": sorted(attempt.tab_events.values()),
+        "revision": revision, "questions": questions,
+        "tab_switches": sorted(
+            ({"left_tab_at": value, "returned_at": None} if isinstance(value, str) else value
+             for value in attempt.tab_events.values()), key=lambda event: event["left_tab_at"],
+        ),
         "result": ResultSerializer(result).data if result else None,
         "previous_results": ResultSerializer([item for item in results if item.revision != revision], many=True).data,
     }

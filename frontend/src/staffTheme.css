@@ -189,3 +189,27 @@
   .staff-shell .staff-cards { grid-template-columns: minmax(0, 1fr); }
   .staff-shell .staff-popup { right: auto; left: 0; }
 }
+.staff-search-field, .staff-profile-trigger, .staff-theme-switch { display: flex; gap: 8px; align-items: center; }
+.staff-profile-menu { position: relative; }
+.staff-profile-menu .staff-popup { display: grid; gap: 8px; width: min(260px, 82vw); }
+.staff-profile-menu .staff-popup a { display: block; padding: 6px 4px; }
+.staff-profile-trigger > span:not(.staff-avatar) { display: grid; text-align: left; }
+.staff-profile-trigger small { color: var(--staff-muted); }
+.staff-avatar { width: 34px; height: 34px; display: inline-grid; place-items: center; border-radius: 50%; background: var(--staff-raised); object-fit: cover; flex: none; }
+.staff-theme-switch { justify-content: flex-start; }
+.staff-switch-track { width: 30px; height: 17px; margin-left: auto; border-radius: 12px; background: var(--staff-border); padding: 2px; }
+.staff-switch-track::after { content: ""; display: block; height: 13px; width: 13px; border-radius: 50%; background: white; }
+[aria-checked="true"] .staff-switch-track { background: var(--staff-accent); }
+[aria-checked="true"] .staff-switch-track::after { margin-left: auto; }
+.staff-search-loading { position: absolute; color: var(--staff-muted); font-size: 11px; }
+.staff-settings-layout { display: grid; grid-template-columns: minmax(190px, .7fr) minmax(0, 2.6fr); gap: 18px; }
+.staff-settings-nav { display: flex; flex-direction: column; gap: 8px; align-self: start; }
+.staff-settings-nav a { color: var(--staff-link); padding: 7px; }
+.staff-settings-panels, .staff-settings-bottom { display: grid; gap: 16px; min-width: 0; }
+.staff-settings-bottom { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.staff-profile-photo { margin-bottom: 12px; }
+.staff-profile-photo .staff-avatar { width: 52px; height: 52px; }
+@media (max-width: 900px) {
+  .staff-settings-layout, .staff-settings-bottom { grid-template-columns: minmax(0, 1fr); }
+  .staff-settings-nav { flex-direction: row; flex-wrap: wrap; }
+}

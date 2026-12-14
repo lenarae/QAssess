@@ -15,7 +15,7 @@ from rest_framework.decorators import (
     throttle_classes,
 )
 from rest_framework.parsers import JSONParser
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny, IsAdminUser
 from rest_framework.response import Response
@@ -23,6 +23,7 @@ from config.operations import event
 
 from .models import Candidate, Category
 from .delivery_security import EdgeRateThrottle
+from .staff_preferences import avatar_url, preferences_for
 from .serializers import CandidateRegistrationSerializer, CategorySerializer
 
 
@@ -50,7 +51,7 @@ def readiness(request):
 @authentication_classes([])
 @permission_classes([AllowAny])
 def categories(request):
-    return Response(CategorySerializer(Category.objects.all(), many=True).data)
+    return Response(CategorySerializer(Category.objects.filter(is_archived=False), many=True).data)
 
 
 class CandidateRegistrationThrottle(EdgeRateThrottle):
@@ -89,6 +90,7 @@ def register_candidate(request):
 @api_view(["GET"])
 @permission_classes([IsAdminUser])
 def staff_dashboard(request):
+    preferences = preferences_for(request.user)
     return Response({
         "candidate_count": (
             Candidate.objects.count() if request.user.has_perm("assessments.view_candidate") else None
@@ -97,6 +99,9 @@ def staff_dashboard(request):
             Category.objects.count() if request.user.has_perm("assessments.view_category") else None
         ),
         "username": request.user.get_username(),
+        "can_register_candidate": request.user.has_perm("assessments.add_candidate"),
+        "avatar": avatar_url(preferences),
+        "theme": preferences.theme,
         "is_superuser": request.user.is_superuser,
         "category_permissions": {
             action: request.user.has_perm(f"assessments.{action}_category") for action in ("add", "change")
@@ -127,9 +132,22 @@ def staff_dashboard(request):
 
 
 @never_cache
-@api_view(["GET"])
+@api_view(["GET", "POST"])
 @permission_classes([IsAdminUser])
 def staff_candidates(request):
+    if request.method == "POST":
+        if not request.user.has_perm("assessments.add_candidate"):
+            raise PermissionDenied()
+        payload = CandidateRegistrationSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
+        if payload.validated_data["category"].is_archived:
+            raise ValidationError({"detail": "Choose an active category."})
+        try:
+            with transaction.atomic():
+                Candidate.objects.create(**payload.validated_data)
+        except IntegrityError:
+            return Response({"detail": "A candidate already uses this employee ID or email."}, status=409)
+        return Response({"detail": "Candidate registered."}, status=201)
     if not request.user.has_perm("assessments.view_candidate"):
         raise PermissionDenied()
     records = Candidate.objects.order_by("-created_at", "-pk")
@@ -150,7 +168,7 @@ def staff_candidates(request):
 def staff_categories(request):
     if not request.user.has_perm("assessments.view_category"):
         raise PermissionDenied()
-    return Response(list(Category.objects.values("id", "code", "label")))
+    return Response([{"id": category.pk, **CategorySerializer(category).data} for category in Category.objects.all()])
 
 
 @never_cache
