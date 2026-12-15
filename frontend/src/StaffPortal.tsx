@@ -176,14 +176,13 @@ export default function StaffPortal() {
           { name: "Evaluations", href: "/admin/evaluations/", show: dashboard.evaluation_permissions.view },
           { name: "Invitation Hub", href: "/admin/invitations/", show: Object.values(dashboard.invitation_permissions).some(Boolean) },
           { name: "Analytics & Reports", href: "/admin/analytics/", show: dashboard.reporting_permissions.view },
-
         ].filter(tab => tab.show).map(tab => <a key={tab.href} href={tab.href}
           aria-current={(isReporting && tab.href === "/admin/analytics/" || path === tab.href) ? "page" : undefined}>{tab.name}</a>)}
       </nav>}
 
       <section key={route} className={isModule ? "staff-content staff-question-content" : "staff-content"}
         aria-labelledby="staff-title" aria-busy={status === "loading"}>
-        <h1 id="staff-title">{pageTitle}</h1>
+        {!records && <h1 id="staff-title">{pageTitle}</h1>}
         {error && <p className="form-error" role="alert">{error}</p>}
         {status === "loading" && <p role="status">Loading staff portal…</p>}
         {status === "error" && (
