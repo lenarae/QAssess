@@ -24,7 +24,7 @@ http://127.0.0.1:8081 {
 		-Server
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
-		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Permissions-Policy "camera=(self), microphone=(self), geolocation=()"
 	}
 	@backend path /api/* /django-admin /django-admin/* /static/*
 	handle @backend {

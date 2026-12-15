@@ -3,6 +3,7 @@ import logo from "../assets/quadrant-logo.png";
 import { message, request, type Category } from "../questions/questionApi";
 import { dateLabel } from "../exams/examApi";
 import ExamSession, { draftKey } from "./ExamSession";
+import { hasFaceDetection } from "./MediaIntegrity";
 import { delivery, write, type Assessment, type Attempt, type Catalogue } from "./deliveryApi";
 import "../questions/questionBank.css";
 import "./delivery.css";
@@ -21,6 +22,7 @@ export default function CandidateDelivery() {
   const [submitted, setSubmitted] = useState(false);
   const [integritySubmitted, setIntegritySubmitted] = useState(false);
   const [checkedDevicesFor, setCheckedDevicesFor] = useState<number | null>(null);
+  const [consentedVersion, setConsentedVersion] = useState<number | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   const [blocked, setBlocked] = useState(false);
@@ -113,9 +115,12 @@ export default function CandidateDelivery() {
   const requiresCamera = selected?.integrity_policy?.require_camera === true;
   const requiresMicrophone = selected?.integrity_policy?.require_microphone === true;
   const needsDeviceCheck = (requiresCamera || requiresMicrophone) && checkedDevicesFor !== selected?.version_id;
+  const usesMonitoring = Boolean(selected?.integrity_policy?.detect_faces ||
+    selected?.integrity_policy?.detect_audio_activity || selected?.integrity_policy?.snapshot_interval);
+  const needsConsent = usesMonitoring && consentedVersion !== selected?.version_id;
 
   async function checkDevices() {
-    if (!selected || busy) return;
+    if (!selected || busy || needsConsent) return;
     setBusy(true);
     setError("");
     try {
@@ -130,7 +135,7 @@ export default function CandidateDelivery() {
   }
 
   async function start() {
-    if (!selected || !session || busy || needsDeviceCheck) return;
+    if (!selected || !session || busy || needsDeviceCheck || needsConsent) return;
     setBusy(true);
     setError("");
     startKey.current ||= crypto.randomUUID();
@@ -234,10 +239,23 @@ export default function CandidateDelivery() {
         </p>}
         {(requiresCamera || requiresMicrophone) && <>
           <p>This assessment requires a {requiresCamera && requiresMicrophone ? "camera and microphone"
-            : requiresCamera ? "camera" : "microphone"} check. The browser opens the device briefly to verify access.
-            This check creates no recording.</p>
+            : requiresCamera ? "camera" : "microphone"} check. The check creates no recording.</p>
+          {selected.integrity_policy?.detect_faces && <p>The camera is checked locally for missing or multiple faces during the exam.</p>}
+          {selected.integrity_policy?.detect_faces && !hasFaceDetection() && <p role="status">
+            Face warnings are unavailable in this browser. The camera check and any enabled snapshots can still run.
+          </p>}
+          {selected.integrity_policy?.detect_audio_activity && <p>The browser checks microphone levels during the exam. Audio is never uploaded.</p>}
+          {selected.integrity_policy?.snapshot_interval && <p>
+            Camera snapshots are sent every {selected.integrity_policy.snapshot_interval} seconds during the exam.
+            Authorized staff can view them for up to {selected.integrity_policy.snapshot_retention_days ?? 7} days.
+          </p>}
+          {usesMonitoring && <label className="question-check"><input type="checkbox"
+            checked={!needsConsent} disabled={busy}
+            onChange={event => setConsentedVersion(event.target.checked ? selected.version_id : null)} />
+            I consent to the device monitoring described above.
+          </label>}
           {needsDeviceCheck
-            ? <button type="button" className="secondary-button" disabled={busy} onClick={() => void checkDevices()}>
+            ? <button type="button" className="secondary-button" disabled={busy || needsConsent} onClick={() => void checkDevices()}>
                 Check devices
               </button>
             : <p role="status">Device check passed.</p>}
@@ -248,7 +266,7 @@ export default function CandidateDelivery() {
         </p>}
         {!selected.can_start && <p>The attempt limit has been reached.</p>}
         <div className="question-actions">
-          <button className="staff-primary" disabled={busy || !selected.can_start || needsDeviceCheck}
+          <button className="staff-primary" disabled={busy || !selected.can_start || needsDeviceCheck || needsConsent}
             onClick={() => void start()}>Start assessment</button>
           <button className="secondary-button" disabled={busy} onClick={() => { setSelected(null); setError(""); }}>Back to assessments</button>
         </div>

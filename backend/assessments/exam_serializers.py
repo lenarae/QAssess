@@ -59,6 +59,10 @@ class IntegrityPolicySerializer(serializers.Serializer):
     require_camera = serializers.BooleanField(default=False)
     require_microphone = serializers.BooleanField(default=False)
     live_monitoring = serializers.BooleanField(default=False)
+    detect_faces = serializers.BooleanField(default=False)
+    detect_audio_activity = serializers.BooleanField(default=False)
+    snapshot_interval = serializers.IntegerField(min_value=30, max_value=300, allow_null=True, default=None)
+    snapshot_retention_days = serializers.IntegerField(min_value=1, max_value=30, default=7)
     detect_tab_switches = serializers.BooleanField(default=True)
     detect_blur = serializers.BooleanField(default=True)
     submission_threshold = serializers.IntegerField(min_value=1, max_value=20, allow_null=True, default=None)
@@ -107,6 +111,10 @@ class ExamSerializer(ExamListSerializer):
         if "integrity_policy" in attrs:
             existing = self.instance.integrity_policy if self.instance else {}
             policy = existing | attrs["integrity_policy"]
+            if (policy.get("detect_faces") or policy.get("snapshot_interval")) and not policy.get("require_camera"):
+                raise serializers.ValidationError({"integrity_policy": "Enable the camera check for face detection or snapshots."})
+            if policy.get("detect_audio_activity") and not policy.get("require_microphone"):
+                raise serializers.ValidationError({"integrity_policy": "Enable the microphone check for audio activity detection."})
             if policy.get("submission_threshold") and not policy.get("detect_tab_switches", True):
                 raise serializers.ValidationError({
                     "integrity_policy": "Enable tab switch detection before setting a submission threshold.",

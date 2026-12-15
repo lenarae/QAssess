@@ -196,6 +196,38 @@ class DeliveryTests(APITestCase):
         self.post(f"attempts/{attempt_id}/", {})
         self.assertEqual(self.staff.get(url).data["results"], [])
 
+    def test_snapshot_is_limited_to_staff_and_published_retention(self):
+        from base64 import b64encode
+        from io import BytesIO
+
+        from PIL import Image
+
+        version = self.open_exam.versions.first()
+        version.configuration["integrity_policy"] = {
+            "require_camera": True, "snapshot_interval": 30, "snapshot_retention_days": 1,
+        }
+        version.save(update_fields=["configuration"])
+        self.assertEqual(self.post("session/open/", self.identity).status_code, 200)
+        attempt_id = self.begin(self.open_exam).data["id"]
+        upload = f"/api/delivery/attempts/{attempt_id}/"
+        headers = {"HTTP_X_CSRFTOKEN": self.csrf}
+        bad = self.candidate.patch(upload, {"snapshot": "bm90LWEtanBlZw=="}, format="json", **headers)
+        self.assertEqual(bad.status_code, 400)
+        buffer = BytesIO()
+        Image.new("RGB", (20, 20)).save(buffer, format="JPEG")
+        payload = {"snapshot": b64encode(buffer.getvalue()).decode()}
+        for _ in range(2):
+            self.assertEqual(self.candidate.patch(upload, payload, format="json", **headers).status_code, 200)
+        snapshot = ExamAttempt.objects.get(pk=attempt_id).integrity_snapshots.get()
+        self.assertEqual(snapshot.expires_at - snapshot.captured_at, timedelta(days=1))
+        self.post(f"attempts/{attempt_id}/", {})
+        download = f"/api/staff/evaluations/{attempt_id}/snapshots/{snapshot.pk}/"
+        self.assertEqual(self.candidate.get(download).status_code, 403)
+        self.assertEqual(self.staff.get(download)["Content-Type"], "image/jpeg")
+        snapshot.expires_at = timezone.now()
+        snapshot.save(update_fields=["expires_at"])
+        self.assertEqual(self.staff.get(download).status_code, 404)
+
     def test_manual_bundle_rotates_and_consumes_the_code_once(self):
         invitation = self.invitation()
         url = f"/api/staff/invitations/{invitation['id']}/bundle/"

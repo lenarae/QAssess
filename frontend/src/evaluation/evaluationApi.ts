@@ -35,6 +35,7 @@ export type EvaluationQuestion = {
 };
 export type EvaluationDetail = EvaluationRow & {
   integrity_submitted: boolean;
+  snapshots?: { id: number; captured_at: string }[];
   tab_switches: { left_tab_at: string; returned_at: string | null; counted?: boolean }[];
   revision: number | null; questions: EvaluationQuestion[]; result: Result | null; previous_results: Result[];
 };

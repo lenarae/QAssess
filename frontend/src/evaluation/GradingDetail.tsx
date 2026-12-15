@@ -142,6 +142,14 @@ export default function GradingDetail({ detail, csrf, permissions, onSaved, onBa
       <button className="secondary-button" onClick={onBack}>Back to queue</button>
       <h2>{detail.exam}</h2>
       {detail.integrity_submitted && <p>Auto-submitted after reaching the configured tab-switch threshold.</p>}
+      {!!detail.snapshots?.length && <details>
+        <summary>Camera snapshots ({detail.snapshots.length})</summary>
+        <ul>{detail.snapshots.map(snapshot => <li key={snapshot.id}>
+          <a href={`${evaluationUrl}${detail.id}/snapshots/${snapshot.id}/`} target="_blank" rel="noopener">
+            View snapshot taken {dateLabel(snapshot.captured_at)}
+          </a>
+        </li>)}</ul>
+      </details>}
       {integrityAlerts && detail.tab_switches.length > 0 && <p className="form-error">
         Exam visibility changed during this attempt. Review the events below.
       </p>}

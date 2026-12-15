@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { message, request } from "../questions/questionApi";
 import { delivery, write, type Answer, type Answers, type Attempt as AttemptData } from "./deliveryApi";
+import MediaIntegrity from "./MediaIntegrity";
 
 const emptyAnswer: Answer = { value: null, review: false, revision: 0 };
 export const draftKey = (id: string) => `qassess-attempt-draft:${id}`;
@@ -211,6 +212,7 @@ export default function ExamSession({ attempt, csrf, onSubmitted }: {
   };
 
   return <section className="staff-card question-panel candidate-exam">
+    <MediaIntegrity attempt={attempt} csrf={csrf} />
     <div className="candidate-exam-bar">
       <h2>{attempt.title}</h2>
       <strong aria-label="Time remaining" role="timer">

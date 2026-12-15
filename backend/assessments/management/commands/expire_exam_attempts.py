@@ -6,7 +6,7 @@ from django.utils import timezone
 
 from assessments.delivery_attempts import finish_attempt
 from assessments.evaluation_services import grade_attempt
-from assessments.models import ExamAttempt
+from assessments.models import ExamAttempt, IntegritySnapshot
 from config.operations import event, heartbeat
 
 
@@ -22,6 +22,8 @@ class Command(BaseCommand):
                 close_old_connections()
             try:
                 heartbeat("attempt-expiry")
+                expired = IntegritySnapshot.objects.filter(expires_at__lte=timezone.now()).values_list("pk", flat=True)[:500]
+                IntegritySnapshot.objects.filter(pk__in=list(expired)).delete()
                 while self.expire_batch() == 100:
                     heartbeat("attempt-expiry")
                 while self.grade_batch() == 25:

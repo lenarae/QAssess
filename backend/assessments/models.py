@@ -287,6 +287,13 @@ class ExamAttempt(models.Model):
         ]
 
 
+class IntegritySnapshot(models.Model):
+    attempt = models.ForeignKey(ExamAttempt, on_delete=models.CASCADE, related_name="integrity_snapshots")
+    image = models.BinaryField()
+    captured_at = models.DateTimeField()
+    expires_at = models.DateTimeField(db_index=True)
+
+
 class EvaluationTask(models.Model):
     class Status(models.TextChoices):
         PENDING = "pending", "Pending"

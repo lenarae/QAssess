@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from django.db.models import Count, Q
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.decorators import method_decorator
@@ -15,6 +16,7 @@ from .evaluation_services import Method, Status, update_mark
 from .integrity import counted_tab_switches
 from .models import EvaluationAuditLog, EvaluationTask, ExamAttempt, ExamResult
 from .question_views import QuestionPagination
+from config.operations import event
 
 
 class EvaluationPermission(IsAdminUser):
@@ -110,6 +112,8 @@ def detail_payload(attempt):
         questions.append(question)
     return queue_row(attempt) | {
         "revision": revision, "questions": questions, "integrity_submitted": attempt.submission_reason == "integrity",
+        "snapshots": list(attempt.integrity_snapshots.filter(expires_at__gt=timezone.now())
+                          .order_by("captured_at").values("id", "captured_at")),
         "tab_switches": sorted(
             ({"left_tab_at": value, "returned_at": None} if isinstance(value, str) else value
              for value in attempt.tab_events.values()), key=lambda event: event["left_tab_at"],
@@ -123,6 +127,16 @@ def detail_payload(attempt):
 class EvaluationViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     permission_classes = [EvaluationPermission]
     pagination_class = QuestionPagination
+
+    @action(detail=True, url_path=r"snapshots/(?P<snapshot_id>[0-9]+)")
+    def snapshot(self, request, pk=None, snapshot_id=None):
+        attempt = self.get_object()
+        image = get_object_or_404(attempt.integrity_snapshots, pk=snapshot_id, expires_at__gt=timezone.now())
+        event("integrity_snapshot_viewed", staff_id=request.user.pk, attempt_id=str(attempt.pk), snapshot_id=image.pk)
+        response = HttpResponse(bytes(image.image), content_type="image/jpeg")
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
 
     @action(detail=False)
     def live(self, request):

@@ -189,6 +189,32 @@ export default function ExamWizard({ exam, categories, csrfToken, canPublish, on
                 ...fields.integrity_policy, [key]: event.target.checked,
               })} /> {label}
           </label>)}
+          <label className="question-check"><input type="checkbox" checked={fields.integrity_policy.detect_faces ?? false}
+            onChange={event => update("integrity_policy", {
+              ...fields.integrity_policy, detect_faces: event.target.checked,
+              require_camera: event.target.checked || fields.integrity_policy.require_camera,
+            })} /> Warn when a face is missing or more than one is visible (supported browsers)</label>
+          <label className="question-check"><input type="checkbox" checked={fields.integrity_policy.detect_audio_activity ?? false}
+            onChange={event => update("integrity_policy", {
+              ...fields.integrity_policy, detect_audio_activity: event.target.checked,
+              require_microphone: event.target.checked || fields.integrity_policy.require_microphone,
+            })} /> Warn on sustained microphone activity</label>
+          <label>Camera snapshot interval
+            <select value={fields.integrity_policy.snapshot_interval ?? ""} onChange={event => update("integrity_policy", {
+              ...fields.integrity_policy, snapshot_interval: event.target.value ? Number(event.target.value) : null,
+              require_camera: Boolean(event.target.value) || fields.integrity_policy.require_camera,
+            })}>
+              <option value="">Disabled</option><option value="30">30 seconds</option>
+              <option value="60">1 minute</option><option value="300">5 minutes</option>
+            </select>
+          </label>
+          {fields.integrity_policy.snapshot_interval && <label>Keep snapshots for
+            <select value={fields.integrity_policy.snapshot_retention_days ?? 7} onChange={event => update("integrity_policy", {
+              ...fields.integrity_policy, snapshot_retention_days: Number(event.target.value),
+            })}>
+              {[1, 3, 7, 14, 30].map(days => <option key={days} value={days}>{days} days</option>)}
+            </select>
+          </label>}
           <label className="question-check"><input type="checkbox" checked={fields.integrity_policy.detect_tab_switches ?? true}
             onChange={event => update("integrity_policy", {
               ...fields.integrity_policy, detect_tab_switches: event.target.checked,

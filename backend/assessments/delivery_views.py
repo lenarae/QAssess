@@ -18,7 +18,7 @@ from .delivery_attempts import (
     attempt_payload, finalize_if_due, finish_attempt, invitation_available, save_answers,
     start_attempt, version_available,
 )
-from .integrity import record_tab_activity
+from .integrity import record_tab_activity, store_snapshot
 from .delivery_security import (
     CandidateCSRF, DeliveryConflict, DeliveryThrottle, bundle_code_hash, challenge_code, code_hash, new_token,
     send_message, token_hash,
@@ -309,6 +309,8 @@ def attempt(request, attempt_id):
         if record.submitted_at:
             return Response(attempt_payload(record))
         if request.method in ("PATCH", "POST"):
+            if "snapshot" in request.data:
+                store_snapshot(record, now, request.data["snapshot"])
             answers = serializers.DictField(required=False).run_validation(request.data.get("answers", {}))
             if len(answers) > 250:
                 raise ValidationError({"answers": "Too many answers."})

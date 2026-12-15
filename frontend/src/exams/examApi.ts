@@ -13,6 +13,8 @@ export type ExamConfiguration = {
   integrity_policy: {
     require_fullscreen?: boolean; require_camera?: boolean; require_microphone?: boolean;
     live_monitoring?: boolean;
+    detect_faces?: boolean; detect_audio_activity?: boolean;
+    snapshot_interval?: number | null; snapshot_retention_days?: number;
     detect_tab_switches?: boolean; detect_blur?: boolean; submission_threshold?: number | null;
   };
   access_mode: "open_portal" | "invitation_only";
