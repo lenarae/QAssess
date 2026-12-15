@@ -10,6 +10,11 @@ export const EMPTY_DISTRIBUTION: Distribution = {
 };
 
 export type ExamConfiguration = {
+  integrity_policy: {
+    require_fullscreen?: boolean; require_camera?: boolean; require_microphone?: boolean;
+    live_monitoring?: boolean;
+    detect_tab_switches?: boolean; detect_blur?: boolean; submission_threshold?: number | null;
+  };
   access_mode: "open_portal" | "invitation_only";
   title: string;
   description: string;

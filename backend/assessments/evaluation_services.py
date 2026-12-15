@@ -5,6 +5,7 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from .delivery_security import DeliveryConflict
+from .descriptive_grading import configured_provider
 from .models import EvaluationAuditLog, EvaluationTask, ExamAttempt, ExamResult, ProgrammingExecution, Question, QuestionEvaluation
 from .question_scoring import score_multiple_select
 
@@ -71,6 +72,7 @@ def grade_attempt(attempt_id):
         return task
     now = timezone.now()
     rows = []
+    descriptive_provider = configured_provider(require_key=False)
     for question in attempt.version.questions:
         kind = question["question_type"]
         maximum = Decimal(question["marks"])
@@ -81,7 +83,18 @@ def grade_attempt(attempt_id):
             row.awarded_marks, row.automatic_details = objective_marks(question, value, maximum)
             row.evaluated_at = row.finalized_at = now
         else:
-            row.method = Method.PROGRAMMING if kind == Question.Type.PROGRAMMING else Method.MANUAL
+            mode = question.get("evaluation_mode")
+            if kind == Question.Type.PROGRAMMING and mode != Question.EvaluationMode.MANUAL:
+                row.method = Method.PROGRAMMING
+            else:
+                row.method = Method.MANUAL
+            if (
+                kind == Question.Type.DESCRIPTIVE and mode == Question.EvaluationMode.AUTO
+                and descriptive_provider and isinstance(value, str) and value.strip()
+            ):
+                row.automatic_details = {"job": "queued", "attempts": 0, "available_at": int(now.timestamp())}
+            elif mode == Question.EvaluationMode.AUTO:
+                row.automatic_details = {"fallback_reason": "automatic_grading_unavailable"}
             row.status = Status.AWAITING
         rows.append(row)
     rows = QuestionEvaluation.objects.bulk_create(rows)
@@ -126,6 +139,8 @@ def update_mark(task_id, question_id, actor, action, *, marks=None, comments="",
             raise DeliveryConflict("Reopen this evaluation before changing finalized marks.")
         if not ZERO <= marks <= row.maximum_marks:
             raise ValidationError({"marks": "Enter marks between zero and the published question maximum."})
+        if row.automatic_details.get("job") == "queued":
+            row.automatic_details = {"fallback_reason": "staff_marking_started"}
         now = timezone.now()
         row.awarded_marks = marks
         row.comments = comments

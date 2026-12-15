@@ -154,6 +154,48 @@ class DeliveryTests(APITestCase):
         self.assertEqual(len(detail.data["tab_switches"]), 1)
         self.assertIsNotNone(detail.data["tab_switches"][0]["returned_at"])
 
+    def test_integrity_threshold_submits_once_from_the_published_policy(self):
+        version = self.open_exam.versions.first()
+        version.configuration["integrity_policy"] = {"detect_tab_switches": True, "submission_threshold": 2}
+        version.save(update_fields=["configuration"])
+        self.open_exam.integrity_policy = {"detect_tab_switches": False}
+        self.open_exam.save(update_fields=["integrity_policy"])
+        self.assertEqual(self.post("session/open/", self.identity).status_code, 200)
+        attempt_id = self.begin(self.open_exam).data["id"]
+        url = f"/api/delivery/attempts/{attempt_id}/"
+        event_id = str(uuid4())
+        response = self.candidate.patch(url, {"tab_events": [event_id]}, format="json", HTTP_X_CSRFTOKEN=self.csrf)
+        self.assertFalse(response.data["submitted"])
+        for _ in range(2):
+            response = self.candidate.patch(url, {"tab_returns": [event_id]}, format="json", HTTP_X_CSRFTOKEN=self.csrf)
+            self.assertFalse(response.data["submitted"])
+            self.assertEqual(response.data["counted_tab_switches"], 1)
+        second_id = str(uuid4())
+        for _ in range(2):
+            response = self.candidate.patch(
+                url, {"tab_events": [second_id], "tab_returns": [second_id]}, format="json", HTTP_X_CSRFTOKEN=self.csrf,
+            )
+            self.assertTrue(response.data["submitted"])
+            self.assertTrue(response.data["integrity_submitted"])
+        attempt = ExamAttempt.objects.get(pk=attempt_id)
+        self.assertEqual(attempt.submission_reason, "integrity")
+        self.assertTrue(attempt.tab_events[event_id]["counted"])
+        self.assertEqual(attempt.evaluation.audit_logs.filter(action="integrity_submission").count(), 1)
+
+    def test_live_integrity_monitor_requires_staff_and_published_opt_in(self):
+        url = "/api/staff/evaluations/live/"
+        version = self.open_exam.versions.first()
+        version.configuration["integrity_policy"] = {"live_monitoring": True}
+        version.save(update_fields=["configuration"])
+        self.assertEqual(self.post("session/open/", self.identity).status_code, 200)
+        attempt_id = self.begin(self.open_exam).data["id"]
+        self.assertEqual(self.candidate.get(url).status_code, 403)
+        rows = self.staff.get(url).data["results"]
+        self.assertEqual([row["id"] for row in rows], [attempt_id])
+        self.assertNotIn("answers", rows[0])
+        self.post(f"attempts/{attempt_id}/", {})
+        self.assertEqual(self.staff.get(url).data["results"], [])
+
     def test_manual_bundle_rotates_and_consumes_the_code_once(self):
         invitation = self.invitation()
         url = f"/api/staff/invitations/{invitation['id']}/bundle/"

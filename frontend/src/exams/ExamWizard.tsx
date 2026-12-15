@@ -13,6 +13,7 @@ const initial: ExamConfiguration = {
   title: "", description: "", instructions: "", category: "", duration_minutes: 60,
   passing_percentage: "70.00", max_attempts: 1, starts_at: "", ends_at: "",
   randomize_questions: false, randomize_options: false, distribution: EMPTY_DISTRIBUTION,
+  integrity_policy: {},
 };
 
 export default function ExamWizard({ exam, categories, csrfToken, canPublish, onCancel, onSaved }: {
@@ -86,14 +87,14 @@ export default function ExamWizard({ exam, categories, csrfToken, canPublish, on
     try {
       const {
         title, description, instructions, category, duration_minutes, passing_percentage,
-        max_attempts, randomize_options, randomize_questions, distribution, access_mode,
+        max_attempts, randomize_options, randomize_questions, distribution, access_mode, integrity_policy,
       } = fields;
       const draft = await request<Exam>(savedId ? `${examUrl}${savedId}/` : examUrl, {
         method: savedId ? "PUT" : "POST",
         headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken },
         body: JSON.stringify({
           title, description, instructions, category, duration_minutes, passing_percentage,
-          max_attempts, randomize_options, randomize_questions, distribution, access_mode,
+          max_attempts, randomize_options, randomize_questions, distribution, access_mode, integrity_policy,
           starts_at: new Date(fields.starts_at).toISOString(),
           ends_at: new Date(fields.ends_at).toISOString(),
           question_ids: questions.map(question => question.id),
@@ -175,6 +176,41 @@ export default function ExamWizard({ exam, categories, csrfToken, canPublish, on
           onChange={event => update("randomize_questions", event.target.checked)} /> Randomize question order</label>
         <label className="question-check"><input type="checkbox" checked={fields.randomize_options}
           onChange={event => update("randomize_options", event.target.checked)} /> Randomize answer options</label>
+        <fieldset className="question-subgroup">
+          <legend>Exam Integrity &amp; Proctoring</legend>
+          {([
+            ["require_fullscreen", "Require fullscreen before starting"],
+            ["require_camera", "Require a camera permission check"],
+            ["require_microphone", "Require a microphone permission check"],
+            ["live_monitoring", "Show active attempts in the staff integrity monitor"],
+          ] as const).map(([key, label]) => <label className="question-check" key={key}>
+            <input type="checkbox" checked={fields.integrity_policy[key] ?? false}
+              onChange={event => update("integrity_policy", {
+                ...fields.integrity_policy, [key]: event.target.checked,
+              })} /> {label}
+          </label>)}
+          <label className="question-check"><input type="checkbox" checked={fields.integrity_policy.detect_tab_switches ?? true}
+            onChange={event => update("integrity_policy", {
+              ...fields.integrity_policy, detect_tab_switches: event.target.checked,
+              submission_threshold: event.target.checked ? fields.integrity_policy.submission_threshold : null,
+            })} /> Detect tab switches</label>
+          <label className="question-check"><input type="checkbox" checked={fields.integrity_policy.detect_blur ?? true}
+            disabled={fields.integrity_policy.detect_tab_switches === false}
+            onChange={event => update("integrity_policy", {
+              ...fields.integrity_policy, detect_blur: event.target.checked,
+            })} /> Also detect when the browser window loses focus</label>
+          <label>Automatic submission threshold
+            <select value={fields.integrity_policy.submission_threshold ?? ""}
+              disabled={fields.integrity_policy.detect_tab_switches === false}
+              onChange={event => update("integrity_policy", {
+                ...fields.integrity_policy, submission_threshold: event.target.value ? Number(event.target.value) : null,
+              })}>
+              <option value="">Disabled</option>
+              {Array.from({ length: 20 }, (_, index) => index + 1).map(count =>
+                <option key={count} value={count}>{count}</option>)}
+            </select>
+          </label>
+        </fieldset>
       </>}
       {step === 4 && <>
         <div className="exam-review"><h4>{fields.title}</h4>

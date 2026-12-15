@@ -1,4 +1,5 @@
 import { request, type QuestionType } from "../questions/questionApi";
+import type { ExamConfiguration } from "../exams/examApi";
 
 export const delivery = "/api/delivery/";
 export type Answer = { value: number[] | boolean | string | null; review: boolean; revision: number };
@@ -10,11 +11,14 @@ export type CandidateQuestion = {
 };
 export type Attempt = {
   id: string; title?: string; deadline: string; server_now: string; submitted: boolean;
+  integrity_submitted?: boolean; integrity_policy?: ExamConfiguration["integrity_policy"];
+  counted_tab_switches?: number;
   questions?: CandidateQuestion[]; answers?: Answers;
 };
 export type Assessment = {
   exam_id: number; version_id: number; title: string; description: string; instructions: string;
   duration_minutes: number; starts_at: string; ends_at: string; can_start: boolean;
+  integrity_policy?: ExamConfiguration["integrity_policy"];
 };
 export type Catalogue = { exams: Assessment[]; active_attempt: string | null };
 

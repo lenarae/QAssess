@@ -64,6 +64,10 @@ class Question(models.Model):
         MEDIUM = "medium", "Medium"
         HARD = "hard", "Hard"
 
+    class EvaluationMode(models.TextChoices):
+        AUTO = "auto", "Automatic"
+        MANUAL = "manual", "Manual"
+
     class Language(models.TextChoices):
         PYTHON = "python", "Python"
         JAVASCRIPT = "javascript", "JavaScript"
@@ -75,6 +79,7 @@ class Question(models.Model):
 
     text = models.TextField(max_length=8000)
     question_type = models.CharField(max_length=20, choices=Type.choices)
+    evaluation_mode = models.CharField(max_length=6, choices=EvaluationMode.choices, default=EvaluationMode.AUTO)
     category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="questions")
     marks = models.DecimalField(max_digits=7, decimal_places=2)
     difficulty = models.CharField(max_length=6, choices=Difficulty.choices)
@@ -99,7 +104,15 @@ class Question(models.Model):
 
     class Meta:
         ordering = ["-created_at", "-id"]
-        constraints = [models.CheckConstraint(condition=models.Q(marks__gt=0), name="question_positive_marks")]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(marks__gt=0), name="question_positive_marks"),
+            models.CheckConstraint(
+                condition=models.Q(evaluation_mode="auto") | models.Q(
+                    evaluation_mode="manual", question_type__in=["descriptive", "programming"]
+                ),
+                name="question_valid_evaluation_mode",
+            ),
+        ]
         indexes = [
             models.Index(fields=["question_type", "difficulty"], name="question_type_difficulty_idx"),
             models.Index(fields=["difficulty"], name="question_difficulty_idx"),
@@ -146,6 +159,7 @@ class Exam(models.Model):
     ends_at = models.DateTimeField()
     randomize_questions = models.BooleanField(default=False)
     randomize_options = models.BooleanField(default=False)
+    integrity_policy = models.JSONField(default=dict, blank=True)
     distribution = models.JSONField(default=dict)
     state = models.CharField(max_length=12, choices=State.choices, default=State.DRAFT)
     access_mode = models.CharField(max_length=16, choices=Access.choices, default=Access.OPEN)

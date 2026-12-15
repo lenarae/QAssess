@@ -30,6 +30,7 @@ export type QuestionFields = Omit<QuestionSummary, "id" | "created_at" | "is_dem
   correct_boolean: boolean | null;
   expected_answer: string;
   evaluation_guidelines: string;
+  evaluation_mode: "auto" | "manual";
   language: keyof typeof LANGUAGES | "";
   input_description: string;
   output_description: string;

@@ -19,6 +19,8 @@ export default function CandidateDelivery() {
   const [selected, setSelected] = useState<Assessment | null>(null);
   const [attempt, setAttempt] = useState<Attempt | null>(null);
   const [submitted, setSubmitted] = useState(false);
+  const [integritySubmitted, setIntegritySubmitted] = useState(false);
+  const [checkedDevicesFor, setCheckedDevicesFor] = useState<number | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   const [blocked, setBlocked] = useState(false);
@@ -35,6 +37,7 @@ export default function CandidateDelivery() {
     const result = await request<Attempt>(`${delivery}attempts/${id}/`);
     if (result.submitted) {
       try { localStorage.removeItem(draftKey(id)); } catch { /* Storage may be unavailable. */ }
+      setIntegritySubmitted(result.integrity_submitted === true);
       setSubmitted(true);
       setAttempt(null);
     } else {
@@ -107,19 +110,53 @@ export default function CandidateDelivery() {
     }
   }
 
+  const requiresCamera = selected?.integrity_policy?.require_camera === true;
+  const requiresMicrophone = selected?.integrity_policy?.require_microphone === true;
+  const needsDeviceCheck = (requiresCamera || requiresMicrophone) && checkedDevicesFor !== selected?.version_id;
+
+  async function checkDevices() {
+    if (!selected || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: requiresCamera, audio: requiresMicrophone });
+      stream.getTracks().forEach(track => track.stop());
+      setCheckedDevicesFor(selected.version_id);
+    } catch {
+      setError("The required device check failed. Connect the device, allow browser access, and try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function start() {
-    if (!selected || !session || busy || !window.confirm("Start the assessment now? The timer begins immediately.")) return;
+    if (!selected || !session || busy || needsDeviceCheck) return;
     setBusy(true);
     setError("");
     startKey.current ||= crypto.randomUUID();
+    let enteredFullscreen = false;
     try {
+      if (selected.integrity_policy?.require_fullscreen && !document.fullscreenElement) {
+        try {
+          await document.documentElement.requestFullscreen();
+          enteredFullscreen = true;
+        } catch {
+          setError("Fullscreen is required to start. Allow fullscreen in your browser and try again.");
+          return;
+        }
+      }
       const record = await write<Attempt>(`exams/${selected.exam_id}/start/`, session.csrf_token, {
         version_id: selected.version_id, start_key: startKey.current,
       });
       sessionStorage.setItem("qassess-last-attempt", record.id);
-      if (record.submitted) setSubmitted(true);
+      if (record.submitted) {
+        if (enteredFullscreen && document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+        setIntegritySubmitted(record.integrity_submitted === true);
+        setSubmitted(true);
+      }
       else setAttempt(record);
     } catch (failure) {
+      if (enteredFullscreen && document.fullscreenElement) void document.exitFullscreen().catch(() => {});
       setError(message(failure));
     } finally {
       setBusy(false);
@@ -129,6 +166,7 @@ export default function CandidateDelivery() {
   async function backToCatalogue() {
     sessionStorage.removeItem("qassess-last-attempt");
     setSubmitted(false);
+    setIntegritySubmitted(false);
     setAttempt(null);
     setSelected(null);
     setError("");
@@ -188,16 +226,37 @@ export default function CandidateDelivery() {
         <p>{selected.duration_minutes} minutes</p>
         {selected.description && <p className="question-text">{selected.description}</p>}
         <h3>Instructions</h3><p className="question-text">{selected.instructions || "No additional instructions."}</p>
+        <p>{selected.integrity_policy?.require_fullscreen
+          ? "Starting opens fullscreen before the assessment timer begins."
+          : "The assessment timer begins when you start."}</p>
+        {selected.integrity_policy?.live_monitoring && <p>
+          Authorized staff can see that your attempt is active and review reported focus changes.
+        </p>}
+        {(requiresCamera || requiresMicrophone) && <>
+          <p>This assessment requires a {requiresCamera && requiresMicrophone ? "camera and microphone"
+            : requiresCamera ? "camera" : "microphone"} check. The browser opens the device briefly to verify access.
+            This check creates no recording.</p>
+          {needsDeviceCheck
+            ? <button type="button" className="secondary-button" disabled={busy} onClick={() => void checkDevices()}>
+                Check devices
+              </button>
+            : <p role="status">Device check passed.</p>}
+        </>}
+        {selected.integrity_policy?.submission_threshold && <p>
+          The assessment will submit automatically after {selected.integrity_policy.submission_threshold} counted
+          tab or window switches. Stay on the assessment page while you work.
+        </p>}
         {!selected.can_start && <p>The attempt limit has been reached.</p>}
         <div className="question-actions">
-          <button className="staff-primary" disabled={busy || !selected.can_start} onClick={() => void start()}>Start assessment</button>
+          <button className="staff-primary" disabled={busy || !selected.can_start || needsDeviceCheck}
+            onClick={() => void start()}>Start assessment</button>
           <button className="secondary-button" disabled={busy} onClick={() => { setSelected(null); setError(""); }}>Back to assessments</button>
         </div>
       </section>}
       {attempt && session && !submitted && <ExamSession key={attempt.id} attempt={attempt} csrf={session.csrf_token}
-        onSubmitted={() => { setSubmitted(true); setAttempt(null); }} />}
+        onSubmitted={integrity => { setIntegritySubmitted(integrity); setSubmitted(true); setAttempt(null); }} />}
       {submitted && <section className="staff-card question-panel"><h2>Assessment submitted</h2>
-        <p>Your submission has been recorded.</p>
+        <p>{integritySubmitted ? "The assessment was submitted after reaching its tab-switch limit." : "Your submission has been recorded."}</p>
         <button className="secondary-button" onClick={() => void backToCatalogue()}>Back to assessments</button>
       </section>}
     </div>

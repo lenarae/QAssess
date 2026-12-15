@@ -54,7 +54,17 @@ class ExamListSerializer(serializers.ModelSerializer):
         return format(marks or Decimal(0), ".2f")
 
 
+class IntegrityPolicySerializer(serializers.Serializer):
+    require_fullscreen = serializers.BooleanField(default=False)
+    require_camera = serializers.BooleanField(default=False)
+    require_microphone = serializers.BooleanField(default=False)
+    live_monitoring = serializers.BooleanField(default=False)
+    detect_tab_switches = serializers.BooleanField(default=True)
+    detect_blur = serializers.BooleanField(default=True)
+    submission_threshold = serializers.IntegerField(min_value=1, max_value=20, allow_null=True, default=None)
+
 class ExamSerializer(ExamListSerializer):
+    integrity_policy = IntegrityPolicySerializer(required=False)
     category = serializers.SlugRelatedField(slug_field="code", queryset=Category.objects.all())
     duration_minutes = serializers.IntegerField(min_value=1, max_value=2147483647)
     max_attempts = serializers.IntegerField(min_value=1, max_value=2147483647)
@@ -69,7 +79,7 @@ class ExamSerializer(ExamListSerializer):
     class Meta(ExamListSerializer.Meta):
         fields = ExamListSerializer.Meta.fields + [
             "description", "instructions", "randomize_questions", "randomize_options",
-            "distribution", "question_ids", "selected_questions",
+            "distribution", "question_ids", "selected_questions", "integrity_policy",
         ]
         read_only_fields = ["state", "created_by", "created_at", "updated_at"]
 
@@ -94,6 +104,15 @@ class ExamSerializer(ExamListSerializer):
         return {code: value.get(code, 0) for code in Question.Type.values}
 
     def validate(self, attrs):
+        if "integrity_policy" in attrs:
+            existing = self.instance.integrity_policy if self.instance else {}
+            policy = existing | attrs["integrity_policy"]
+            if policy.get("submission_threshold") and not policy.get("detect_tab_switches", True):
+                raise serializers.ValidationError({
+                    "integrity_policy": "Enable tab switch detection before setting a submission threshold.",
+                })
+            attrs["integrity_policy"] = policy
+
         def value(key):
             return attrs[key] if key in attrs else getattr(self.instance, key)
 

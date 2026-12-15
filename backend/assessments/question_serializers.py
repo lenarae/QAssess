@@ -45,7 +45,7 @@ class QuestionSerializer(QuestionSummarySerializer):
         fields = QuestionSummarySerializer.Meta.fields + [
             "explanation", "correct_boolean", "expected_answer", "evaluation_guidelines", "language",
             "input_description", "output_description", "constraints", "sample_input", "sample_output",
-            "options", "test_cases", "created_by", "updated_at",
+            "options", "test_cases", "created_by", "updated_at", "evaluation_mode",
         ]
         read_only_fields = ["created_by", "updated_at"]
 
@@ -77,6 +77,11 @@ class QuestionSerializer(QuestionSummarySerializer):
         defaults = dict.fromkeys((*programming_fields, *descriptive_fields), "")
         defaults.update(options=[], test_cases=[], correct_boolean=None)
         errors = {}
+        if question_type not in (Question.Type.DESCRIPTIVE, Question.Type.PROGRAMMING):
+            if attrs.get("evaluation_mode") == Question.EvaluationMode.MANUAL:
+                errors["evaluation_mode"] = "Objective questions must be evaluated automatically."
+            elif type_changed:
+                attrs["evaluation_mode"] = Question.EvaluationMode.AUTO
 
         def effective(field):
             if field in attrs:

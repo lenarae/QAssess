@@ -7,7 +7,7 @@ import {
 const initialFields: QuestionFields = {
   text: "", category: "", question_type: "single_choice", marks: "1", difficulty: "medium",
   is_active: true, explanation: "", correct_boolean: null, expected_answer: "",
-  evaluation_guidelines: "", language: "", input_description: "", output_description: "",
+  evaluation_guidelines: "", evaluation_mode: "auto", language: "", input_description: "", output_description: "",
   constraints: "", sample_input: "", sample_output: "",
   options: [{ text: "", is_correct: false }, { text: "", is_correct: false }],
   test_cases: [{ input_data: "", expected_output: "" }],
@@ -40,6 +40,7 @@ export default function QuestionForm({ question, categories, csrfToken, onCancel
   const [error, setError] = useState("");
   const mcq = fields.question_type === "single_choice" || fields.question_type === "multiple_select";
   const single = fields.question_type === "single_choice";
+  const supportsManual = fields.question_type === "descriptive" || fields.question_type === "programming";
 
   function update<Key extends keyof QuestionFields>(key: Key, value: QuestionFields[Key]) {
     setFields(previous => ({ ...previous, [key]: value }));
@@ -57,6 +58,7 @@ export default function QuestionForm({ question, categories, csrfToken, onCancel
     setError("");
     const { text, question_type, category, marks, difficulty, is_active, explanation } = fields;
     const payload: Partial<QuestionFields> = { text, question_type, category, marks, difficulty, is_active, explanation };
+    payload.evaluation_mode = supportsManual ? fields.evaluation_mode : "auto";
     if (mcq) {
       const correct = fields.options.filter(option => option.is_correct).length;
       if (correct === 0 || (single && correct !== 1)) {
@@ -121,6 +123,14 @@ export default function QuestionForm({ question, categories, csrfToken, onCancel
             <label>Marks<input type="number" min="0.01" max="99999.99" step="0.01" required value={fields.marks}
               onChange={event => update("marks", event.target.value)} /></label>
           </div>
+          {supportsManual && <label>Evaluation mode
+            <select value={fields.evaluation_mode} onChange={event =>
+              update("evaluation_mode", event.target.value as QuestionFields["evaluation_mode"])
+            }>
+              <option value="auto">Automatic with staff review when unavailable</option>
+              <option value="manual">Manual</option>
+            </select>
+          </label>}
           <label>{fields.question_type === "programming" ? "Problem statement" : "Question text"}
             <textarea rows={5} required maxLength={8000} value={fields.text} onChange={event => update("text", event.target.value)} />
           </label>

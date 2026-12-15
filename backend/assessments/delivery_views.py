@@ -18,6 +18,7 @@ from .delivery_attempts import (
     attempt_payload, finalize_if_due, finish_attempt, invitation_available, save_answers,
     start_attempt, version_available,
 )
+from .integrity import record_tab_activity
 from .delivery_security import (
     CandidateCSRF, DeliveryConflict, DeliveryThrottle, bundle_code_hash, challenge_code, code_hash, new_token,
     send_message, token_hash,
@@ -239,7 +240,8 @@ def verify_identity(request):
 
 def card(version):
     config = version.configuration
-    return {"exam_id": version.exam_id, "version_id": version.pk, **{
+    return {"exam_id": version.exam_id, "version_id": version.pk,
+            "integrity_policy": config.get("integrity_policy", {}), **{
         key: config[key] for key in ("title", "description", "instructions", "duration_minutes", "starts_at", "ends_at")
     }}
 
@@ -318,23 +320,8 @@ def attempt(request, attempt_id):
             tab_returns = serializers.ListField(
                 child=serializers.UUIDField(), max_length=100,
             ).run_validation(request.data.get("tab_returns", []))
-            if tab_events or tab_returns:
-                logged = dict(record.tab_events)
-                for event_id in tab_events:
-                    if len(logged) >= 200:
-                        break
-                    logged.setdefault(str(event_id), {"left_tab_at": now.isoformat(), "returned_at": None})
-                for event_id in tab_returns:
-                    key = str(event_id)
-                    if key in logged:
-                        event = logged[key]
-                        if isinstance(event, str):
-                            event = {"left_tab_at": event, "returned_at": None}
-                        if event["returned_at"] is None:
-                            logged[key] = {**event, "returned_at": now.isoformat()}
-                if logged != record.tab_events:
-                    record.tab_events = logged
-                    record.save(update_fields=["tab_events"])
+            if (tab_events or tab_returns) and record_tab_activity(record, now, tab_events, tab_returns):
+                finish_attempt(record, now, "integrity")
         if request.method == "POST":
             finish_attempt(record, now, "manual")
         return Response(attempt_payload(record))

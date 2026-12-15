@@ -59,6 +59,7 @@ def exam_configuration(exam):
         "randomize_questions": exam.randomize_questions, "randomize_options": exam.randomize_options,
         "distribution": exam.distribution,
         "access_mode": exam.access_mode,
+        "integrity_policy": exam.integrity_policy,
     }
 
 

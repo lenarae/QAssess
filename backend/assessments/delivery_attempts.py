@@ -8,7 +8,8 @@ from rest_framework.exceptions import NotFound, ValidationError
 
 from .delivery_security import DeliveryConflict
 from .evaluation_services import grade_attempt
-from .models import Candidate, Exam, ExamAttempt, ExamInvitation
+from .integrity import counted_tab_switches
+from .models import Candidate, EvaluationAuditLog, Exam, ExamAttempt, ExamInvitation
 
 
 def version_available(version, mode, now):
@@ -32,7 +33,12 @@ def finish_attempt(attempt, now, reason):
     attempt.save(update_fields=["submitted_at", "submission_reason"])
     if attempt.invitation_id:
         ExamInvitation.objects.filter(pk=attempt.invitation_id).update(completed_at=attempt.submitted_at)
-    grade_attempt(attempt.pk)
+    evaluation = grade_attempt(attempt.pk)
+    if reason == "integrity":
+        EvaluationAuditLog.objects.create(
+            task=evaluation, action="integrity_submission", revision=evaluation.revision,
+            after={"threshold": attempt.version.configuration["integrity_policy"]["submission_threshold"]},
+        )
 
 
 def finalize_if_due(attempt, now):
@@ -140,10 +146,14 @@ def attempt_payload(attempt):
     payload = {
         "id": attempt.pk, "deadline": attempt.deadline, "server_now": timezone.now(),
         "submitted": bool(attempt.submitted_at),
+        "integrity_submitted": attempt.submission_reason == "integrity",
     }
     if not attempt.submitted_at:
         payload |= {"title": attempt.version.configuration["title"],
                     "questions": list(public_questions(attempt)), "answers": attempt.answers}
+        payload["integrity_policy"] = attempt.version.configuration.get("integrity_policy", {})
+        if payload["integrity_policy"].get("submission_threshold"):
+            payload["counted_tab_switches"] = counted_tab_switches(attempt)
     return payload
 
 

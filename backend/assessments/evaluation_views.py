@@ -2,6 +2,7 @@ from decimal import Decimal
 
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from rest_framework import mixins, serializers, viewsets
@@ -11,6 +12,7 @@ from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
 
 from .evaluation_services import Method, Status, update_mark
+from .integrity import counted_tab_switches
 from .models import EvaluationAuditLog, EvaluationTask, ExamAttempt, ExamResult
 from .question_views import QuestionPagination
 
@@ -107,7 +109,7 @@ def detail_payload(attempt):
             }
         questions.append(question)
     return queue_row(attempt) | {
-        "revision": revision, "questions": questions,
+        "revision": revision, "questions": questions, "integrity_submitted": attempt.submission_reason == "integrity",
         "tab_switches": sorted(
             ({"left_tab_at": value, "returned_at": None} if isinstance(value, str) else value
              for value in attempt.tab_events.values()), key=lambda event: event["left_tab_at"],
@@ -121,6 +123,19 @@ def detail_payload(attempt):
 class EvaluationViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     permission_classes = [EvaluationPermission]
     pagination_class = QuestionPagination
+
+    @action(detail=False)
+    def live(self, request):
+        attempts = ExamAttempt.objects.filter(
+            submitted_at__isnull=True, deadline__gt=timezone.now(),
+            version__configuration__integrity_policy__live_monitoring=True,
+        ).select_related("candidate", "version").defer("answers", "order", "version__questions").order_by("deadline", "pk")
+        page = self.paginate_queryset(attempts)
+        return self.get_paginated_response([{
+            "id": str(attempt.pk), "candidate": attempt.candidate.name,
+            "exam": attempt.version.configuration["title"], "deadline": attempt.deadline,
+            "events": len(attempt.tab_events), "counted": counted_tab_switches(attempt),
+        } for attempt in page])
     lookup_value_regex = "[0-9a-fA-F-]{36}"
     queryset = ExamAttempt.objects.filter(submitted_at__isnull=False)
 

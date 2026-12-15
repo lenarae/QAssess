@@ -37,6 +37,9 @@ services:
       EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
       EMAIL_USE_TLS: ${EMAIL_USE_TLS:-1}
       DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-qassess@localhost}
+      DESCRIPTIVE_GRADING_PROVIDER: ${DESCRIPTIVE_GRADING_PROVIDER:-}
+      DESCRIPTIVE_GRADING_MODEL: ${DESCRIPTIVE_GRADING_MODEL:-}
+      DESCRIPTIVE_GRADING_TIMEOUT: ${DESCRIPTIVE_GRADING_TIMEOUT:-20}
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
@@ -57,6 +60,16 @@ services:
     environment: *backend_environment
     command: ["python", "manage.py", "expire_exam_attempts", "--watch"]
     restart: unless-stopped
+    depends_on:
+      - backend
+
+  descriptive-grading:
+    profiles: ["descriptive-grading"]
+    image: qassess-backend
+    environment:
+      <<: *backend_environment
+      DESCRIPTIVE_GRADING_API_KEY: ${DESCRIPTIVE_GRADING_API_KEY:-}
+    command: ["python", "manage.py", "grade_descriptive_answers", "--watch"]
     depends_on:
       - backend
 

@@ -28,7 +28,7 @@ function restoreDraft(attempt: AttemptData) {
 }
 
 export default function ExamSession({ attempt, csrf, onSubmitted }: {
-  attempt: AttemptData; csrf: string; onSubmitted: () => void;
+  attempt: AttemptData; csrf: string; onSubmitted: (integrity: boolean) => void;
 }) {
   const [draft] = useState(() => restoreDraft(attempt));
   const [answers, setAnswers] = useState<Answers>({ ...attempt.answers, ...draft.answers });
@@ -37,6 +37,8 @@ export default function ExamSession({ attempt, csrf, onSubmitted }: {
   const [saveState, setSaveState] = useState("All changes saved");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [fullscreen, setFullscreen] = useState(() => Boolean(document.fullscreenElement));
+  const [countedSwitches, setCountedSwitches] = useState(attempt.counted_tab_switches ?? 0);
   const pending = useRef<Answers>(draft.answers);
   const tabEvents = useRef(draft.events);
   const tabReturns = useRef(draft.returns);
@@ -54,11 +56,17 @@ export default function ExamSession({ attempt, csrf, onSubmitted }: {
   const answer = answers[String(question.id)] ?? emptyAnswer;
 
   function applyServerTime(result: AttemptData) {
+    if (result.counted_tab_switches !== undefined) {
+      setCountedSwitches(previous => Math.max(previous, result.counted_tab_switches ?? 0));
+    }
     deadline.current = performance.now() + Date.parse(result.deadline) - Date.parse(result.server_now);
     if (result.submitted && !finished.current) {
       finished.current = true;
+      if (attempt.integrity_policy?.require_fullscreen && document.fullscreenElement) {
+        void document.exitFullscreen().catch(() => {});
+      }
       try { localStorage.removeItem(draftKey(attempt.id)); } catch { /* Storage may be unavailable. */ }
-      onSubmitted();
+      onSubmitted(result.integrity_submitted === true);
     }
   }
 
@@ -91,6 +99,7 @@ export default function ExamSession({ attempt, csrf, onSubmitted }: {
     const batch = pending.current;
     const events = tabEvents.current;
     const returns = tabReturns.current;
+    let saved = false;
     busy.current = true;
     setSaveState("Saving…");
     try {
@@ -107,6 +116,7 @@ export default function ExamSession({ attempt, csrf, onSubmitted }: {
       tabReturns.current = tabReturns.current.filter(id => !returns.includes(id));
       persistDraft();
       applyServerTime(result);
+      saved = true;
       setSaveState(Object.keys(pending.current).length ? "Changes pending" : "All changes saved");
       setError("");
     } catch (failure) {
@@ -114,6 +124,7 @@ export default function ExamSession({ attempt, csrf, onSubmitted }: {
       setError(message(failure));
     } finally {
       busy.current = false;
+      if (saved && (tabEvents.current.length || tabReturns.current.length)) void flush();
     }
   }
 
@@ -138,18 +149,23 @@ export default function ExamSession({ attempt, csrf, onSubmitted }: {
       void flush();
     };
     const onVisibilityChange = () => document.visibilityState === "hidden" ? leave() : returnToExam();
+    const onFullscreenChange = () => setFullscreen(Boolean(document.fullscreenElement));
     if (document.hasFocus()) returnToExam();
     void flush();
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    window.addEventListener("blur", leave);
-    window.addEventListener("focus", returnToExam);
+    if (attempt.integrity_policy?.detect_tab_switches !== false) {
+      document.addEventListener("visibilitychange", onVisibilityChange);
+      window.addEventListener("focus", returnToExam);
+      if (attempt.integrity_policy?.detect_blur !== false) window.addEventListener("blur", leave);
+    }
     window.addEventListener("online", flush);
+    document.addEventListener("fullscreenchange", onFullscreenChange);
     return () => {
       window.clearInterval(autosave);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("blur", leave);
       window.removeEventListener("focus", returnToExam);
       window.removeEventListener("online", flush);
+      document.removeEventListener("fullscreenchange", onFullscreenChange);
     };
   }, [attempt.id, csrf]);
 
@@ -203,6 +219,15 @@ export default function ExamSession({ attempt, csrf, onSubmitted }: {
     </div>
     <p role="status">{saveState}</p>
     {warned && <p className="form-error" role="status">The exam lost focus. Stay on this page while you work.</p>}
+    {attempt.integrity_policy?.submission_threshold && <p role="status">
+      Counted tab switches: {countedSwitches} / {attempt.integrity_policy.submission_threshold}
+    </p>}
+    {attempt.integrity_policy?.require_fullscreen && !fullscreen && <button type="button" className="secondary-button" onClick={() => {
+      void (async () => {
+        try { await document.documentElement.requestFullscreen(); }
+        catch { setError("Fullscreen could not be opened. Check your browser permissions."); }
+      })();
+    }}>Return to fullscreen</button>}
     {error && <p role="alert" className="form-error">{error}</p>}
     <nav className="candidate-palette" aria-label="Question palette">
       {questions.map((item, position) => {

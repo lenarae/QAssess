@@ -5,6 +5,7 @@ import "../questions/questionBank.css";
 import "../exams/exams.css";
 import "./grading.css";
 import GradingDetail from "./GradingDetail";
+import LiveIntegrity from "./LiveIntegrity";
 import { evaluationStatuses, evaluationUrl, type EvaluationDetail, type EvaluationPermissions, type EvaluationRow } from "./evaluationApi";
 
 const emptyFilters = { search: "", status: "", category: "" };
@@ -27,6 +28,7 @@ export default function EvaluationQueue({ csrf, permissions }: { csrf: string; p
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [monitorOpen, setMonitorOpen] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -83,6 +85,10 @@ export default function EvaluationQueue({ csrf, permissions }: { csrf: string; p
           </div>,
         )}</div>
       </section>}
+      <details className="staff-card question-panel" onToggle={event => setMonitorOpen(event.currentTarget.open)}>
+        <summary>Live integrity monitoring</summary>
+        {monitorOpen && <LiveIntegrity />}
+      </details>
       <section className="staff-card question-panel">
         <h2>Evaluation queue</h2>
         <form onSubmit={filter} className="question-filters">

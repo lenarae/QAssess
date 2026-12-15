@@ -21,11 +21,21 @@ export type EvaluationQuestion = {
   expected_answer: string; evaluation_guidelines: string; explanation: string; language: string;
   test_cases: { input_data: string; expected_output: string }[];
   method: "automatic" | "manual" | "programming" | null; status: EvaluationStatus;
+  automatic_details?: {
+    fallback_reason?: string;
+    job?: string;
+    proposal?: {
+      awarded_marks: string; model: string; provider: string; explanation: string; feedback: string;
+      criteria: { name: string; assessment: string }[];
+      missing_concepts: string[]; incorrect_statements: string[];
+    };
+  };
   marks: string | null; evaluator: string | null; comments: string; evaluated_at: string | null; finalized_at: string | null;
   execution?: { status: string; passed_cases: number; failed_cases: number; disabled_reason: string };
 };
 export type EvaluationDetail = EvaluationRow & {
-  tab_switches: { left_tab_at: string; returned_at: string | null }[];
+  integrity_submitted: boolean;
+  tab_switches: { left_tab_at: string; returned_at: string | null; counted?: boolean }[];
   revision: number | null; questions: EvaluationQuestion[]; result: Result | null; previous_results: Result[];
 };
 export type EvaluationAudit = {

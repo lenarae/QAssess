@@ -39,6 +39,7 @@ function MarkForm({ attempt, question, csrf, permissions, onSaved }: {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const proposal = question.automatic_details?.proposal;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -64,6 +65,26 @@ function MarkForm({ attempt, question, csrf, permissions, onSaved }: {
   return <div className="grading-mark">
     <h3>Evaluation</h3>
     <p>{evaluationStatuses[question.status]} · {question.marks ?? "—"} / {question.maximum_marks} marks</p>
+    {question.automatic_details?.fallback_reason === "automatic_grading_unavailable" &&
+      <p>Automatic grading was unavailable at submission. Staff review is required.</p>}
+    {question.automatic_details?.job === "queued" && <p>AI grading proposal pending.</p>}
+    {question.automatic_details?.fallback_reason && !["automatic_grading_unavailable", "staff_marking_started"].includes(
+      question.automatic_details.fallback_reason,
+    ) && <p>The AI grader could not return a valid proposal. Staff review is required.</p>}
+    {proposal && <section aria-label="AI grading proposal">
+      <h4>AI proposal · {proposal.awarded_marks} / {question.maximum_marks} marks</h4>
+      <p>{proposal.provider} · {proposal.model} · Staff review required</p>
+      <p>{proposal.explanation}</p>
+      <p>{proposal.feedback}</p>
+      <ul>{proposal.criteria.map((criterion, index) =>
+        <li key={index}><strong>{criterion.name}</strong> {criterion.assessment}</li>)}</ul>
+      {proposal.missing_concepts.length > 0 && <p>Missing concepts · {proposal.missing_concepts.join(", ")}</p>}
+      {proposal.incorrect_statements.length > 0 && <p>Incorrect statements · {proposal.incorrect_statements.join(", ")}</p>}
+      {permissions.mark && question.status !== "completed" &&
+        <button type="button" className="secondary-button" onClick={() => setMarks(proposal.awarded_marks)}>
+          Use proposed marks
+        </button>}
+    </section>}
     {question.evaluator && <p>Evaluator: {question.evaluator}{question.evaluated_at ? ` · ${dateLabel(question.evaluated_at)}` : ""}</p>}
     {question.method !== "automatic" && question.method !== null && question.status !== "completed" && permissions.mark ? (
       <form className="question-fields" onSubmit={submit}>
@@ -120,6 +141,7 @@ export default function GradingDetail({ detail, csrf, permissions, onSaved, onBa
     <section className="staff-card question-panel">
       <button className="secondary-button" onClick={onBack}>Back to queue</button>
       <h2>{detail.exam}</h2>
+      {detail.integrity_submitted && <p>Auto-submitted after reaching the configured tab-switch threshold.</p>}
       {integrityAlerts && detail.tab_switches.length > 0 && <p className="form-error">
         Exam visibility changed during this attempt. Review the events below.
       </p>}
@@ -127,7 +149,8 @@ export default function GradingDetail({ detail, csrf, permissions, onSaved, onBa
         <summary>Tab visibility events ({detail.tab_switches.length})</summary>
         <p>These browser-reported signals can include switching tabs, minimizing the window, or refreshing.</p>
         {!!detail.tab_switches.length && <ul>{detail.tab_switches.map((event, index) =>
-          <li key={index}>Left {dateLabel(event.left_tab_at)} / {event.returned_at ? `Returned ${dateLabel(event.returned_at)}` : "Return not recorded"}</li>,
+          <li key={index}>Left {dateLabel(event.left_tab_at)} / {event.returned_at ? `Returned ${dateLabel(event.returned_at)}` : "Return not recorded"}
+            {event.counted && " · Counted toward threshold"}</li>,
         )}</ul>}
       </details>
       <p>{detail.candidate} · {detail.employee_id} · {detail.category} · Exam version {detail.version}</p>

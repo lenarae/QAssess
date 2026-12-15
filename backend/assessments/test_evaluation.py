@@ -1,6 +1,7 @@
 from datetime import timedelta
 from decimal import Decimal
 from uuid import uuid4
+from unittest.mock import Mock, patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
@@ -11,6 +12,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient, APITestCase
 
 from .delivery_attempts import finish_attempt, presentation
+from .descriptive_jobs import process_one
 from .evaluation_services import grade_attempt, objective_marks
 from .question_serializers import QuestionSerializer
 from .exam_services import distribution_for, publish_exam, replace_questions
@@ -115,10 +117,60 @@ class EvaluationTests(APITestCase):
         self.assertEqual(EvaluationAuditLog.objects.count(), 1)
         self.assertEqual(ExamResult.objects.count(), 0)
         self.assertEqual(ProgrammingExecution.objects.get().status, "disabled")
+        self.assertEqual(
+            detail["questions"][-2]["automatic_details"]["fallback_reason"],
+            "automatic_grading_unavailable",
+        )
         programming = detail["questions"][-1]
         self.assertEqual(programming["test_cases"][0]["expected_output"], "private output")
         self.assertEqual(programming["answer"], "Submitted response")
         self.assertEqual(ExamAttempt.objects.get(pk=attempt.pk).answers, self.answers)
+
+    def test_evaluation_mode_is_frozen_and_manual_programming_skips_execution(self):
+        question = self.questions[-1]
+        self.exam.state = Exam.State.DRAFT
+        self.exam.save(update_fields=["state"])
+        question.evaluation_mode = Question.EvaluationMode.MANUAL
+        question.save(update_fields=["evaluation_mode"])
+        version = publish_exam(self.exam, self.staff).versions.first()
+        question.evaluation_mode = Question.EvaluationMode.AUTO
+        question.save(update_fields=["evaluation_mode"])
+
+        attempt = self.create_attempt(version=version)
+        task = grade_attempt(attempt.pk)
+        row = task.questions.get(question_id=question.pk)
+        self.assertEqual(row.method, QuestionEvaluation.Method.MANUAL)
+        self.assertIsNone(row.awarded_marks)
+        self.assertFalse(ProgrammingExecution.objects.filter(evaluation=row).exists())
+        self.assertEqual(version.questions[-1]["evaluation_mode"], "manual")
+        self.assertNotIn("evaluation_mode", str(presentation(version)))
+
+    @patch.dict("os.environ", {"DESCRIPTIVE_GRADING_PROVIDER": "openai", "DESCRIPTIVE_GRADING_MODEL": "test-model"})
+    def test_descriptive_proposal_is_audited_and_requires_staff_finalization(self):
+        attempt = self.create_attempt()
+        provider = Mock()
+        provider.propose.return_value = {"awarded_marks": "3.00", "model": "test-model"}
+        process_one(provider)
+        process_one(provider)
+        task = grade_attempt(attempt.pk)
+        row = task.questions.get(question_id=self.questions[-2].pk)
+        self.assertEqual(row.automatic_details["proposal"]["awarded_marks"], "3.00")
+        self.assertIsNone(row.awarded_marks)
+        self.assertFalse(task.results.exists())
+        self.assertEqual(task.audit_logs.filter(action="ai_grading_proposed").count(), 1)
+        provider.propose.assert_called_once()
+        rubric, answer, maximum = provider.propose.call_args.args
+        self.assertEqual(rubric["evaluation_guidelines"], "Frozen rubric")
+        self.assertEqual(answer, "Submitted response")
+        self.assertEqual(maximum, Decimal("4.00"))
+        self.assertNotIn("employee_id", rubric)
+
+    def test_objective_question_rejects_manual_mode(self):
+        serializer = QuestionSerializer(
+            self.questions[0], data={"evaluation_mode": "manual"}, partial=True,
+        )
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("evaluation_mode", serializer.errors)
 
     def test_partial_marking_floor_cap_invalid_ids_and_unanswered(self):
         question = self.version.questions[2]
