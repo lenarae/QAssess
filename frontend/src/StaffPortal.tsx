@@ -68,7 +68,6 @@ export default function StaffPortal() {
     window.scrollTo(0, 0);
     if (anchor.hash) requestAnimationFrame(() => document.getElementById(anchor.hash.slice(1))?.scrollIntoView());
   }
-
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     try {
       const saved = localStorage.getItem("qassess-staff-theme");
@@ -129,12 +128,9 @@ export default function StaffPortal() {
     const next = theme === "dark" ? "light" : "dark";
     setTheme(next);
     try { localStorage.setItem("qassess-staff-theme", next); } catch { /* Optional persistence. */ }
-    if (dashboard) void fetch("/api/staff/settings/", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json", "X-CSRFToken": dashboard.csrf_token },
-      body: JSON.stringify({ theme: next }),
-    }).then(response => { if (!response.ok) throw new Error(); })
-      .catch(() => setError("Theme changed in this browser. Account preference could not be saved."));
+    if (dashboard) void fetch("/api/staff/settings/", { method: "PATCH",
+      headers: { "Content-Type": "application/json", "X-CSRFToken": dashboard.csrf_token }, body: JSON.stringify({ theme: next }),
+    }).then(response => { if (!response.ok) throw new Error(); }).catch(() => setError("Theme changed in this browser. Account preference could not be saved."));
   }
 
   return (
@@ -180,13 +176,14 @@ export default function StaffPortal() {
           { name: "Evaluations", href: "/admin/evaluations/", show: dashboard.evaluation_permissions.view },
           { name: "Invitation Hub", href: "/admin/invitations/", show: Object.values(dashboard.invitation_permissions).some(Boolean) },
           { name: "Analytics & Reports", href: "/admin/analytics/", show: dashboard.reporting_permissions.view },
+
         ].filter(tab => tab.show).map(tab => <a key={tab.href} href={tab.href}
           aria-current={(isReporting && tab.href === "/admin/analytics/" || path === tab.href) ? "page" : undefined}>{tab.name}</a>)}
       </nav>}
 
       <section key={route} className={isModule ? "staff-content staff-question-content" : "staff-content"}
         aria-labelledby="staff-title" aria-busy={status === "loading"}>
-        {!records && <h1 id="staff-title">{pageTitle}</h1>}
+        <h1 id="staff-title">{pageTitle}</h1>
         {error && <p className="form-error" role="alert">{error}</p>}
         {status === "loading" && <p role="status">Loading staff portal…</p>}
         {status === "error" && (
@@ -234,12 +231,8 @@ export default function StaffPortal() {
               canRegister={dashboard.can_register_candidate} csrf={dashboard.csrf_token} />
             : <p>Your account does not have permission to view {records}.</p>
         )}
-        {status === "ready" && isSettings && dashboard && (
-          <StaffSettings csrf={dashboard.csrf_token} theme={theme} toggleTheme={toggleTheme}
-            canEditEmployee={dashboard.is_superuser}
-            onAvatar={avatar => setDashboard(previous => previous ? { ...previous, avatar } : previous)}
-            onSaved={() => setAlertRefresh(value => value + 1)} />
-        )}
+        {status === "ready" && isSettings && dashboard && <StaffSettings csrf={dashboard.csrf_token} theme={theme} toggleTheme={toggleTheme} canEditEmployee={dashboard.is_superuser} onAvatar={avatar => setDashboard(previous => previous ? { ...previous, avatar } : previous)}
+          onSaved={() => setAlertRefresh(value => value + 1)} />}
         {status === "ready" && !isModule && dashboard && <StaffHome dashboard={dashboard} />}
       </section>
       <footer className="footer"><span>© {new Date().getFullYear()} Quadrant IT Services</span>
