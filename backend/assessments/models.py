@@ -39,6 +39,7 @@ class Candidate(models.Model):
     employee_id = models.CharField(max_length=64)
     email = models.EmailField()
     category = models.ForeignKey(Category, on_delete=models.PROTECT)
+    is_archived = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -49,7 +50,7 @@ class Candidate(models.Model):
 
     def __str__(self):
         return self.employee_id
-
+    
 
 class Question(models.Model):
     class Type(models.TextChoices):
