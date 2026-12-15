@@ -7,3 +7,9 @@
 .candidate-palette [aria-current="step"] { border-color: #086ea9; box-shadow: inset 0 0 0 1px #086ea9; }
 .candidate-exam legend { font-weight: 700; margin-bottom: 12px; }
 .candidate-exam .question-fields { margin: 0 0 20px; }
+.candidate-review { position: relative; display: inline-flex; align-items: center; cursor: pointer; }
+.candidate-review input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.candidate-review span { display: inline-flex; align-items: center; gap: 6px; padding: 6px; border-radius: 4px; }
+.candidate-review input:focus-visible + span { outline: 2px solid currentColor; outline-offset: 2px; }
+.candidate-review input:disabled + span { opacity: .55; cursor: default; }
+.candidate-review:hover input:not(:disabled) + span { text-decoration: underline; }

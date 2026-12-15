@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Flag } from "lucide-react";
 import { message, request } from "../questions/questionApi";
 import { delivery, write, type Answer, type Answers, type Attempt as AttemptData } from "./deliveryApi";
 import MediaIntegrity from "./MediaIntegrity";
@@ -262,12 +263,15 @@ export default function ExamSession({ attempt, csrf, onSubmitted }: {
           <textarea maxLength={16000} rows={8} value={typeof answer.value === "string" ? answer.value : ""}
             spellCheck={question.question_type !== "programming"} onChange={event => change({ value: event.target.value })} />
         </label>}
-      <label className="question-check"><input type="checkbox" checked={answer.review}
-        onChange={event => change({ review: event.target.checked })} /> Mark for review</label>
     </fieldset>
     <div className="question-actions">
       <button className="secondary-button" disabled={index === 0} onClick={() => navigateQuestion(index - 1)}>Previous question</button>
       <button className="secondary-button" disabled={index === questions.length - 1} onClick={() => navigateQuestion(index + 1)}>Next question</button>
+      <label className="candidate-review">
+        <input type="checkbox" checked={answer.review} disabled={submitting || remaining === 0}
+          onChange={event => change({ review: event.target.checked })} />
+        <span><Flag size={16} aria-hidden="true" fill={answer.review ? "currentColor" : "none"} /> Mark for review</span>
+      </label>
       <button className="staff-primary" disabled={submitting || remaining === 0} onClick={() => void submit()}>Submit assessment</button>
     </div>
   </section>;

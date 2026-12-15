@@ -120,9 +120,16 @@ export default function ExamWizard({ exam, categories, csrfToken, canPublish, on
 
   return <section className="staff-card question-panel exam-wizard" aria-labelledby="wizard-title">
     <h2 id="wizard-title">{savedId ? "Edit exam draft" : "Create exam"}</h2>
-    <ol className="exam-steps" aria-label="Exam setup steps">
-      {steps.map((label, index) => <li key={label} aria-current={index === step ? "step" : undefined}>{label}</li>)}
-    </ol>
+    <nav aria-label="Exam setup steps">
+      <ol className="exam-steps">
+        {steps.map((label, index) => <li key={label}>
+          <button type="button" disabled={busy} aria-current={index === step ? "step" : undefined}
+            onClick={() => { if (index !== step) { setError(""); setStep(index); } }}>
+            {label}
+          </button>
+        </li>)}
+      </ol>
+    </nav>
     <h3>{steps[step]}</h3>
     <fieldset className="question-fields" disabled={busy}>
       {step === 0 && <>
@@ -148,7 +155,9 @@ export default function ExamWizard({ exam, categories, csrfToken, canPublish, on
         <label>Description<textarea maxLength={8000} value={fields.description} onChange={event => update("description", event.target.value)} /></label>
         <label>Instructions<textarea maxLength={8000} value={fields.instructions} onChange={event => update("instructions", event.target.value)} /></label>
       </>}
-      {step === 1 && <ExamQuestionPicker category={fields.category} selected={questions} onChange={setQuestions} />}
+      {step === 1 && (fields.category
+        ? <ExamQuestionPicker category={fields.category} selected={questions} onChange={setQuestions} />
+        : <p>Choose a category in Basic information to see its questions.</p>)}
       {step === 2 && <div className="exam-distribution">
         <p>Set the number of questions of each type. The counts must match the selection.</p>
         <div className="question-grid">{types.map(([type, label]) => <label key={type}>{label}

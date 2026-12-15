@@ -105,7 +105,7 @@
 .staff-shell .report-bar { grid-template-columns: 4rem minmax(0, 1fr) 4rem; }
 .staff-shell meter::-webkit-meter-bar { background: var(--staff-input); border: 1px solid var(--staff-border); }
 .staff-shell meter::-webkit-meter-optimum-value { background: var(--staff-accent); }
-.staff-shell :is(.question-panel pre, .exam-status, .exam-steps li) { color: var(--staff-text); background: var(--staff-raised); }
+.staff-shell :is(.question-panel pre, .exam-status, .exam-steps button) { color: var(--staff-text); background: var(--staff-raised); }
 .staff-shell .exam-steps [aria-current], .staff-shell .staff-tabs [aria-current], .staff-shell .staff-tabs [aria-pressed="true"] {
   border-color: var(--staff-accent);
   color: var(--staff-accent);
