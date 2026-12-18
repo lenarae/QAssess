@@ -10,7 +10,7 @@ type Row = Record<string, string | number | boolean | null>;
 type Tab = "overview" | "exams" | "candidates" | "questions" | "results";
 type Detail = { kind: "exam" | "candidate" | "result"; id: string | number };
 type Overview = Record<(typeof stats)[number][0], Row[string]> & {
-  categories: Row[]; trend: { day: string; average: string; finalized: number }[];
+  categories: Row[];
 };
 type DetailPage = Page<Row> & { exam?: Row; candidate?: Row };
 type FinalResult = { attempt: Row; result: Row; questions: Row[]; previous_results: Row[] };
@@ -20,11 +20,17 @@ type Job = { id: string; kind: string; format: string; status: string; error: st
 const root = "/api/staff/reporting/";
 const tabs: Record<Tab, string> = { overview: "Analytics", exams: "Exams", candidates: "Candidates", questions: "Questions", results: "Results" };
 const defaults = { start: "", end: "", category: "", exam: "", candidate: "", employee_id: "", status: "", outcome: "", mode: "", search: "" };
+type FilterKey = keyof typeof defaults;
+const filtersByTab: Record<Tab, FilterKey[]> = {
+  overview: ["start", "end", "category"],
+  exams: ["start", "end", "category", "exam", "mode"],
+  candidates: ["start", "end", "category", "exam", "candidate", "employee_id", "search"],
+  questions: ["start", "end", "category", "exam", "search"],
+  results: ["start", "end", "category", "exam", "candidate", "employee_id", "status", "outcome", "mode", "search"],
+};
 const stats = [
   ["registered", "Registered candidates"], ["candidates", "Candidates assessed"], ["published", "Published exams"],
-  ["started", "Started attempts"], ["submitted", "Submitted attempts"], ["expired", "Expired attempts"], ["finalized", "Finalized results"],
-  ["pending", "Awaiting evaluation"], ["average", "Average finalized score"], ["pass_rate", "Overall pass rate"],
-  ["completion_rate", "Completion rate"],
+  ["average", "Average finalized score"], ["pass_rate", "Overall pass rate"],
 ] as const;
 const examColumns = ["title", "category", "version", "invitations", "candidates", "started", "submitted", "expired", "finalized",
   "average", "highest", "lowest", "pass_rate", "completion_rate"];
@@ -32,6 +38,12 @@ const historyColumns = ["candidate", "employee_id", "exam", "version", "category
   "submission_reason", "status", "obtained_marks", "maximum_marks", "percentage", "passed"];
 const reportKinds: Record<string, string> = { candidate: "Candidate performance", exam: "Exam performance", category: "Category summary",
   question: "Question breakdown", evaluation: "Evaluation status", result: "Individual result" };
+
+function filtersForTab(values: typeof defaults, selectedTab: Tab): typeof defaults {
+  const selected = { ...defaults };
+  for (const key of filtersByTab[selectedTab]) selected[key] = values[key];
+  return selected;
+}
 
 function label(key: string) {
   const names: Record<string, string> = { title: "Exam", started: "Started", candidate: "Candidate",
@@ -49,56 +61,31 @@ function display(key: string, value: Row[string] | undefined) {
   return String(value).replace(key === "type" || key === "mode" || key === "submission_reason" ? /_/g : /$^/, " ");
 }
 
-function Table({ rows, columns, action }: { rows: Row[]; columns: string[]; action?: (row: Row) => React.ReactNode }) {
+function Table({ rows, columns, action, className = "" }: {
+  rows: Row[]; columns: string[]; action?: (row: Row) => React.ReactNode; className?: string;
+}) {
   if (!rows.length) return <p>No records match these filters.</p>;
-  return <div className="question-table-wrap"><table className="question-table report-table">
+  return <div className={`question-table-wrap ${className ? `${className}-wrap` : ""}`}>
+    <table className={`question-table report-table ${className}`}>
     <thead><tr>{columns.map(key => <th scope="col" key={key}>{label(key)}</th>)}{action && <th scope="col">Actions</th>}</tr></thead>
     <tbody>{rows.map((row, index) => <tr key={String(row.version_id ?? "") + "/" + String(row.question_id ?? row.id ?? index)}>
-      {columns.map(key => <td key={key}>{display(key, row[key])}</td>)}{action && <td>{action(row)}</td>}</tr>)}</tbody>
-  </table></div>;
+      {columns.map(key => <td key={key} data-label={label(key)}>{display(key, row[key])}</td>)}
+      {action && <td data-label="Actions">{action(row)}</td>}</tr>)}</tbody>
+    </table>
+  </div>;
 }
 
 function OverviewPanels({ data }: { data: Overview }) {
-  const trend = data.trend;
-  const headlineMetrics = new Set(["registered", "candidates", "published", "average", "pass_rate"]);
-  const points = trend.map((row, index) =>
-    `${trend.length === 1 ? 300 : 36 + index * 528 / (trend.length - 1)},${164 - Number(row.average) * 1.4}`);
   return <>
     <section className="question-summary" aria-label="Analytics totals"><div className="question-grid staff-metrics">
-      {stats.filter(([key]) => headlineMetrics.has(key)).map(([key, title]) => <div className="staff-card question-summary-card" key={key}>
+      {stats.map(([key, title]) => <div className="staff-card question-summary-card" key={key}>
         <strong>{title}</strong><span>{display(key, data[key])}</span>
       </div>)}
     </div></section>
-    <div className="staff-overview-grid">
     <section className="staff-card question-panel"><h2>Category performance comparison</h2>
-      {data.categories.map(row => <div className="report-bar" key={String(row.category)}>
-        <span>{row.category}</span><meter min={0} max={100} value={Number(row.pass_rate ?? 0)}
-          aria-label={`${row.category} pass rate`} /><strong>{display("pass_rate", row.pass_rate)}</strong>
-      </div>)}
-      <Table rows={data.categories} columns={["category", "registered", "candidates", "started", "finalized", "average", "pass_rate", "fail_rate", "pending"]} />
+      <Table className="category-summary-table" rows={data.categories}
+        columns={["category", "registered", "candidates", "started", "finalized", "average", "pass_rate", "fail_rate", "pending"]} />
     </section>
-    <section className="staff-card question-panel"><h2>Assessment insights</h2>
-      <dl className="staff-mini-stats">{stats.filter(([key]) => !headlineMetrics.has(key)).map(([key, title]) => (
-        <div key={key}><dt>{title}</dt><dd>{display(key, data[key])}</dd></div>
-      ))}</dl>
-      <h2>Finalized score trend</h2>
-      {!trend.length ? <p>No finalized scores for this period.</p> : <>
-        <svg viewBox="0 0 600 185" className="report-trend" role="img" aria-label="Average finalized percentage by attempt start date">
-          {[0, 50, 100].map(value => <g key={value}>
-            <line x1="36" x2="564" y1={164 - value * 1.4} y2={164 - value * 1.4} />
-            <text x="4" y={169 - value * 1.4}>{value}%</text>
-          </g>)}
-          <polyline points={points.join(" ")} />
-          {trend.length <= 60 && points.map((point, index) => {
-            const [x, y] = point.split(",");
-            return <circle key={trend[index].day} cx={x} cy={y} r="3"><title>{trend[index].day}: {trend[index].average}%</title></circle>;
-          })}
-        </svg>
-        <p>{trend[0].day} to {trend[trend.length - 1].day}</p>
-        <details><summary>View trend data</summary><Table rows={trend} columns={["day", "average", "finalized"]} /></details>
-      </>}
-    </section>
-    </div>
   </>;
 }
 
@@ -122,7 +109,8 @@ export default function Reporting({ csrf, permissions }: { csrf: string; permiss
   const [exportError, setExportError] = useState("");
   const [auditError, setAuditError] = useState("");
   const [exportBusy, setExportBusy] = useState(false);
-  const query = new URLSearchParams(Object.entries(applied).filter(([, value]) => value !== ""));
+  const query = new URLSearchParams();
+  for (const key of filtersByTab[tab]) if (applied[key]) query.set(key, applied[key]);
   const queryKey = query.toString();
   const endpoint = detail
     ? `${detail.kind === "result" ? "results" : detail.kind === "exam" ? "exams" : "candidates"}/${detail.id}/`
@@ -212,30 +200,40 @@ export default function Reporting({ csrf, permissions }: { csrf: string; permiss
   return <div className="question-bank">
     <nav className="question-actions staff-tabs" aria-label="Reporting sections">{Object.entries(tabs).map(([key, title]) =>
       <button key={key} className="secondary-button" aria-current={tab === key ? "page" : undefined} onClick={() => {
-        setTab(key as Tab); setDetail(null); setReturnDetail(null); setPage(1); setFormat("csv");
-        setKind(({ overview: "category", exams: "exam", candidates: "candidate", questions: "question", results: "candidate" })[key as Tab]);
+        const nextTab = key as Tab;
+        setTab(nextTab); setDetail(null); setReturnDetail(null); setPage(1); setFormat("csv");
+        setDraft(current => filtersForTab(current, nextTab));
+        setApplied(current => filtersForTab(current, nextTab));
+        setKind(({ overview: "category", exams: "exam", candidates: "candidate", questions: "question", results: "candidate" })[nextTab]);
       }}>{title}</button>)}</nav>
     <section className="staff-card question-panel"><h2>Report filters</h2>
       <p>Date filters use attempt start dates in India Standard Time.</p>
       <form onSubmit={filter}>
         <div className="question-grid">
-          <label>From<input type="date" value={draft.start} onChange={event => setDraft({ ...draft, start: event.target.value })} /></label>
-          <label>Through<input type="date" min={draft.start || undefined} value={draft.end} onChange={event => setDraft({ ...draft, end: event.target.value })} /></label>
-          <label>Category<select value={draft.category} onChange={event => setDraft({ ...draft, category: event.target.value })}>
+          {filtersByTab[tab].includes("start") && <label>From<input type="date" value={draft.start}
+            onChange={event => setDraft({ ...draft, start: event.target.value })} /></label>}
+          {filtersByTab[tab].includes("end") && <label>Through<input type="date" min={draft.start || undefined} value={draft.end}
+            onChange={event => setDraft({ ...draft, end: event.target.value })} /></label>}
+          {filtersByTab[tab].includes("category") && <label>Category<select value={draft.category}
+            onChange={event => setDraft({ ...draft, category: event.target.value })}>
             <option value="">All categories</option>{categories.map(item => <option key={item.code}>{item.code}</option>)}
-          </select></label>
-          {([["exam", "Exam ID"], ["candidate", "Candidate ID"], ["employee_id", "Employee ID"], ["search", "Search"]] as const).map(([key, title]) =>
+          </select></label>}
+          {([["exam", "Exam ID"], ["candidate", "Candidate ID"], ["employee_id", "Employee ID"], ["search", "Search"]] as const)
+            .filter(([key]) => filtersByTab[tab].includes(key)).map(([key, title]) =>
             <label key={key}>{title}<input value={draft[key]} type={key === "exam" || key === "candidate" ? "number" : "text"}
               min={1} onChange={event => setDraft({ ...draft, [key]: event.target.value })} /></label>)}
-          <label>Evaluation status<select value={draft.status} onChange={event => setDraft({ ...draft, status: event.target.value })}>
+          {filtersByTab[tab].includes("status") && <label>Evaluation status<select value={draft.status}
+            onChange={event => setDraft({ ...draft, status: event.target.value })}>
             <option value="">All statuses</option>{Object.entries(evaluationStatuses).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
-          </select></label>
-          <label>Outcome<select value={draft.outcome} onChange={event => setDraft({ ...draft, outcome: event.target.value })}>
+          </select></label>}
+          {filtersByTab[tab].includes("outcome") && <label>Outcome<select value={draft.outcome}
+            onChange={event => setDraft({ ...draft, outcome: event.target.value })}>
             <option value="">All outcomes</option><option value="pass">Pass</option><option value="fail">Fail</option>
-          </select></label>
-          <label>Access mode<select value={draft.mode} onChange={event => setDraft({ ...draft, mode: event.target.value })}>
+          </select></label>}
+          {filtersByTab[tab].includes("mode") && <label>Access mode<select value={draft.mode}
+            onChange={event => setDraft({ ...draft, mode: event.target.value })}>
             <option value="">All modes</option><option value="open_portal">Open Portal</option><option value="invitation_only">Invitation Only</option>
-          </select></label>
+          </select></label>}
         </div>
         <div className="question-actions"><button className="staff-primary">Apply filters</button>
           <button type="button" className="secondary-button" onClick={() => { setDraft(defaults); setApplied(defaults); setPage(1); }}>Clear filters</button></div>

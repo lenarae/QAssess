@@ -9,6 +9,9 @@
 .question-panel h2 { margin-bottom: 16px; }
 .question-summary { display: grid; gap: 14px; }
 .question-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); gap: 14px; }
+.question-filter-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) auto; align-items: end; gap: 14px; }
+.question-filter-row > label { min-width: 0; }
+.question-filter-row > .question-actions { flex-wrap: nowrap; }
 .question-breakdowns { grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); }
 
 .question-summary .staff-card { padding: 18px 22px; }
@@ -80,4 +83,6 @@
   .question-option { grid-template-columns: minmax(0, 1fr) auto; }
   .question-option .question-check { min-height: 0; grid-column: 1 / -1; }
   .question-panel { padding: 16px; }
+  .question-filter-row { grid-template-columns: minmax(0, 1fr); }
+  .question-filter-row > .question-actions { grid-column: auto; }
 }

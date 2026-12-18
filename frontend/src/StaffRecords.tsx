@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { Archive, Download, MoreHorizontal, Trash2, Upload, UserPlus } from "lucide-react";
 import { message, request, type Category } from "./questions/questionApi";
 import "./questions/questionBank.css";
@@ -48,6 +49,7 @@ export default function StaffRecords({ canView, canRegister, csrf }: {
   const [categories, setCategories] = useState<Category[]>([]);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [openMenuId, setOpenMenuId] = useState<number | null>(null);
+  const [menuPosition, setMenuPosition] = useState<{ top: number; right: number } | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -106,6 +108,17 @@ export default function StaffRecords({ canView, canRegister, csrf }: {
   useEffect(() => {
     if (modalMode && !dialogRef.current?.open) dialogRef.current?.showModal();
   }, [modalMode]);
+
+  useEffect(() => {
+    if (openMenuId === null) return;
+    const closeMenu = () => setOpenMenuId(null);
+    window.addEventListener("scroll", closeMenu, true);
+    window.addEventListener("resize", closeMenu);
+    return () => {
+      window.removeEventListener("scroll", closeMenu, true);
+      window.removeEventListener("resize", closeMenu);
+    };
+  }, [openMenuId]);
 
   function closeModal() {
     dialogRef.current?.close();
@@ -232,6 +245,8 @@ export default function StaffRecords({ canView, canRegister, csrf }: {
   const rows = records?.results ?? [];
   const allSelected = rows.length > 0 && rows.every(r => selectedIds.includes(r.id));
   const summary = records?.summary;
+  const openCandidate = rows.find(row => row.id === openMenuId);
+  const portalTarget = document.querySelector(".staff-shell");
 
   return <div className="question-bank" onClick={() => openMenuId && setOpenMenuId(null)}>
     <div className="cand-header-bar">
@@ -269,7 +284,7 @@ export default function StaffRecords({ canView, canRegister, csrf }: {
 
     <section className="staff-card question-panel">
       {canView && <div className="cand-toolbar">
-        <input type="search" value={draft} maxLength={254} placeholder="Search name, Employee ID, or email…"
+        <input type="search" aria-label="Search candidates" value={draft} maxLength={254} placeholder="Search name, Employee ID, or email…"
           onChange={e => setDraft(e.target.value)} />
         <select aria-label="Filter by department" value={categoryFilter} onChange={e => { setPage(1); setCategoryFilter(e.target.value); }}>
           <option value="">Category: All</option>
@@ -283,7 +298,7 @@ export default function StaffRecords({ canView, canRegister, csrf }: {
           <option value="completed">Completed</option>
           <option value="registered">Registered</option>
         </select>
-        <label className="question-check">
+        <label className="question-check cand-archived-filter">
           <input type="checkbox" checked={showArchived} onChange={e => { setPage(1); setShowArchived(e.target.checked); }} /> Archived
         </label>
         {(draft || categoryFilter || statusFilter || showArchived) && (
@@ -297,7 +312,7 @@ export default function StaffRecords({ canView, canRegister, csrf }: {
       {loading && <p role="status">Loading candidates…</p>}
       {!loading && records && (!rows.length ? <p>No candidates match the current filters.</p> : (
         <div className="question-table-wrap">
-          <table className="question-table">
+          <table className="question-table cand-table">
             <thead>
               <tr>
                 <th scope="col" style={{ width: 32 }}>
@@ -357,19 +372,22 @@ export default function StaffRecords({ canView, canRegister, csrf }: {
                       )}
                       <div className="cand-overflow-wrap">
                         <button type="button" className="secondary-button" aria-label={`More actions for ${row.name}`}
-                          onClick={() => setOpenMenuId(openMenuId === row.id ? null : row.id)}>
+                          aria-haspopup="menu" aria-expanded={openMenuId === row.id}
+                          onClick={event => {
+                            if (openMenuId === row.id) {
+                              setOpenMenuId(null);
+                              return;
+                            }
+                            const bounds = event.currentTarget.getBoundingClientRect();
+                            const menuHeight = 88;
+                            const top = window.innerHeight - bounds.bottom < menuHeight + 8
+                              ? Math.max(8, bounds.top - menuHeight - 4)
+                              : bounds.bottom + 4;
+                            setMenuPosition({ top, right: Math.max(8, window.innerWidth - bounds.right) });
+                            setOpenMenuId(row.id);
+                          }}>
                           <MoreHorizontal size={15} />
                         </button>
-                        {openMenuId === row.id && (
-                          <div className="cand-overflow-menu" role="menu">
-                            <button type="button" role="menuitem" onClick={() => { setOpenMenuId(null); void toggleArchive(row); }}>
-                              <Archive size={14} /> {row.is_archived ? "Restore Candidate" : "Archive Candidate"}
-                            </button>
-                            <button type="button" role="menuitem" className="danger-item" onClick={() => { setOpenMenuId(null); void deleteSingle(row); }}>
-                              <Trash2 size={14} /> Delete Candidate
-                            </button>
-                          </div>
-                        )}
                       </div>
                     </div>
                   </td>
@@ -379,6 +397,18 @@ export default function StaffRecords({ canView, canRegister, csrf }: {
           </table>
         </div>
       ))}
+
+      {openCandidate && menuPosition && portalTarget && createPortal(
+        <div className="cand-overflow-menu" role="menu" style={menuPosition}>
+          <button type="button" role="menuitem" onClick={() => { setOpenMenuId(null); void toggleArchive(openCandidate); }}>
+            <Archive size={14} /> {openCandidate.is_archived ? "Restore Candidate" : "Archive Candidate"}
+          </button>
+          <button type="button" role="menuitem" className="danger-item" onClick={() => { setOpenMenuId(null); void deleteSingle(openCandidate); }}>
+            <Trash2 size={14} /> Delete Candidate
+          </button>
+        </div>,
+        portalTarget
+      )}
 
       {records && records.count > 0 && (
         <div className="cand-footer-bar">

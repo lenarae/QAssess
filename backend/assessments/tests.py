@@ -166,6 +166,26 @@ class StaffAdminTests(TestCase):
         self.staff.user_permissions.add(Permission.objects.get(codename="add_category"))
         self.assertEqual(self.client.post(category_url, {"code": "QA", "label": "Quality"}).status_code, 201)
 
+    def test_staff_password_change_updates_the_database_and_keeps_session(self):
+        self.client.force_login(self.staff)
+        url = "/api/staff/settings/credentials/"
+        new_password = "R8!gS2@Lq9#vK4pW3"
+
+        rejected = self.client.post(url, {
+            "current_password": "wrong-current-password", "new_password": new_password,
+        }, content_type="application/json")
+        self.assertEqual(rejected.status_code, 400)
+        self.staff.refresh_from_db()
+        self.assertTrue(self.staff.check_password(self.credentials["password"]))
+
+        response = self.client.post(url, {
+            "current_password": self.credentials["password"], "new_password": new_password,
+        }, content_type="application/json")
+        self.assertEqual(response.status_code, 200)
+        self.staff.refresh_from_db()
+        self.assertTrue(self.staff.check_password(new_password))
+        self.assertEqual(self.client.get("/api/staff/dashboard/").status_code, 200)
+
     def test_staff_login_checks_csrf_and_grants_read_only_access(self):
         self.staff.user_permissions.add(Permission.objects.get(codename="view_candidate"))
         client = Client(enforce_csrf_checks=True)

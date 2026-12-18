@@ -200,7 +200,7 @@ export default function InvitationManagement({ csrf, permissions, canViewCandida
       <h2>Issue assessment invitation</h2>
       <p>{enabled ? "Email delivery is configured. Mail server acceptance is shown as unconfirmed delivery." : "Share the link so the recipient can request a verification code."}</p>
       <form className="question-fields" onSubmit={add}>
-        <div className="question-grid">
+        <div className="question-grid invitation-form-grid">
           <label>Search published exams<input type="search" value={examSearch} onChange={e => setExamSearch(e.target.value)} /></label>
           <label>Exam<select name="exam" required value={selectedExam} onChange={event => setSelectedExam(event.target.value)}>
             <option value="">Choose an exam</option>
@@ -265,8 +265,10 @@ export default function InvitationManagement({ csrf, permissions, canViewCandida
       </div>}
     </section>}
     {permissions.change && <section className="staff-card question-panel">
-      <h2>Candidate verification requests</h2>
-      <button className="secondary-button" onClick={() => setReload(value => value + 1)}>Refresh verification requests</button>
+      <div className="verification-request-heading">
+        <h2>Candidate verification requests</h2>
+        <button className="secondary-button" onClick={() => setReload(value => value + 1)}>Refresh verification requests</button>
+      </div>
       {!challenges?.count && <p>No pending requests.</p>}
       {issuedCode && <div className="question-actions">
         <p role="status">Verification code: <strong>{issuedCode.code}</strong> · Expires {dateLabel(issuedCode.expires_at)}</p>

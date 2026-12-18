@@ -196,16 +196,13 @@ export default function QuestionBank({ csrfToken, permissions }: {
         {summaryError && <p className="form-error" role="alert">Totals could not be loaded. {summaryError}</p>}
         <section className="staff-card question-panel" aria-labelledby="question-list-heading">
           <h2 id="question-list-heading">Questions</h2>
-          <form onSubmit={applyFilters} className="question-filters">
-            <div className="question-grid">
-              <label>Search<input type="search" maxLength={200} value={draft.search} placeholder="Search question text"
-                onChange={event => setDraft({ ...draft, search: event.target.value })} /></label>
-              <Filter label="Category" value={draft.category} options={categories.map(category => [category.code, category.code])} onChange={category => setDraft({ ...draft, category })} />
-              <Filter label="Type" value={draft.question_type} options={Object.entries(QUESTION_TYPES)} onChange={question_type => setDraft({ ...draft, question_type })} />
-              <Filter label="Difficulty" value={draft.difficulty} options={Object.entries(DIFFICULTIES)} onChange={difficulty => setDraft({ ...draft, difficulty })} />
-              <Filter label="Status" value={draft.is_active} options={[["true", "Active"], ["false", "Inactive"]]} onChange={is_active => setDraft({ ...draft, is_active })} />
-              <Filter label="Question source" value={draft.is_demo} options={[["true", "Demo"], ["false", "Real"]]} onChange={is_demo => setDraft({ ...draft, is_demo })} />
-            </div>
+          <form onSubmit={applyFilters} className="question-filters question-filter-row">
+            <label>Search<input type="search" maxLength={200} value={draft.search} placeholder="Search question text"
+              onChange={event => setDraft({ ...draft, search: event.target.value })} /></label>
+            <Filter label="Type" value={draft.question_type} options={Object.entries(QUESTION_TYPES)} onChange={question_type => setDraft({ ...draft, question_type })} />
+            <Filter label="Difficulty" value={draft.difficulty} options={Object.entries(DIFFICULTIES)} onChange={difficulty => setDraft({ ...draft, difficulty })} />
+            <Filter label="Status" value={draft.is_active} options={[["true", "Active"], ["false", "Inactive"]]} onChange={is_active => setDraft({ ...draft, is_active })} />
+            <Filter label="Question source" value={draft.is_demo} options={[["true", "Demo"], ["false", "Real"]]} onChange={is_demo => setDraft({ ...draft, is_demo })} />
             <div className="question-actions">
               <button type="submit" className="staff-primary">Apply filters</button>
               <button type="button" className="secondary-button" onClick={() => { setDraft(listFilters); setFilters(listFilters); setPage(1); }}>Clear</button>

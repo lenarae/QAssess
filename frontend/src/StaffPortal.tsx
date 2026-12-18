@@ -1,5 +1,5 @@
 import { useEffect, useState, type MouseEvent } from "react";
-import { ArrowRight, ChevronDown, LogOut, Moon, ShieldCheck, UserRound } from "lucide-react";
+import { ArrowRight, ChevronDown, LogOut, Moon, ShieldCheck, Sun, UserRound } from "lucide-react";
 import logo from "./assets/quadrant-logo.png";
 import StaffRecords from "./StaffRecords";
 import ExamManagement from "./exams/ExamManagement";
@@ -146,7 +146,15 @@ export default function StaffPortal() {
         <div className="header-links">
           {dashboard && <>
             <StaffSearch dashboard={dashboard} />
-            <StaffAlerts refresh={alertRefresh} />
+            <div className="staff-header-actions">
+              <StaffAlerts refresh={alertRefresh} />
+              <button type="button" role="switch" aria-checked={theme === "dark"}
+                aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+                title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+                className="secondary-button staff-theme-toggle" onClick={toggleTheme}>
+                {theme === "dark" ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
+              </button>
+            </div>
             <div className="staff-profile-menu">
               <button className="secondary-button staff-profile-trigger" type="button" aria-expanded={profileOpen}
                 onClick={() => setProfileOpen(value => !value)}>
@@ -154,12 +162,13 @@ export default function StaffPortal() {
                 <span><small>Staff Portal</small><strong>{dashboard.username}</strong></span><ChevronDown size={15} aria-hidden="true" />
               </button>
               {profileOpen && <div className="staff-card staff-popup" aria-label="Profile menu">
-                <a href="/admin/settings/">Profile &amp; Preferences</a>
-                <a href="/">Switch to Candidate Portal</a>
-                <button type="button" role="switch" aria-checked={theme === "dark"} className="secondary-button staff-theme-switch" onClick={toggleTheme}>
-                  <Moon size={16} aria-hidden="true" /> Dark Mode <span className="staff-switch-track" aria-hidden="true" />
-                </button>
-                <button className="secondary-button question-delete" onClick={signOut} disabled={signingOut}>
+                <a className="staff-profile-menu-item" href="/admin/settings/">
+                  <UserRound size={16} aria-hidden="true" /> Profile &amp; Preferences
+                </a>
+                <a className="staff-profile-menu-item" href="/">
+                  <ArrowRight size={16} aria-hidden="true" /> Switch to Candidate Portal
+                </a>
+                <button className="staff-profile-menu-item staff-profile-signout" onClick={signOut} disabled={signingOut}>
                   <LogOut size={16} aria-hidden="true" /> {signingOut ? "Signing out…" : "Sign out"}
                 </button>
               </div>}

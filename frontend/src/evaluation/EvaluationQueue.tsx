@@ -14,6 +14,10 @@ const countLabels = {
   awaiting_manual: "Awaiting manual marking", in_progress: "In progress", completed: "Completed",
 };
 type Counts = Record<keyof typeof countLabels, number>;
+const countTones: Record<keyof typeof countLabels, "positive" | "warning" | "info"> = {
+  total: "info", pending: "warning", auto_graded: "positive",
+  awaiting_manual: "warning", in_progress: "info", completed: "positive",
+};
 
 export default function EvaluationQueue({ csrf, permissions }: { csrf: string; permissions: EvaluationPermissions }) {
   const [counts, setCounts] = useState<Counts | null>(null);
@@ -78,9 +82,8 @@ export default function EvaluationQueue({ csrf, permissions }: { csrf: string; p
       onBack={() => { setDetail(null); setNotice(""); setReload(value => value + 1); }}
       onSaved={(updated, text) => { setDetail(updated); setNotice(text); }} /> : <>
       {counts && <section className="question-summary" aria-label="Evaluation totals">
-        <div className="question-grid staff-metrics">{(Object.keys(countLabels) as (keyof Counts)[]).map(key =>
-          <div key={key} className="staff-card question-summary-card"
-            data-tone={key === "completed" ? "positive" : key === "awaiting_manual" ? "warning" : key === "in_progress" ? "info" : undefined}>
+        <div className="question-grid staff-metrics evaluation-metrics">{(Object.keys(countLabels) as (keyof Counts)[]).map(key =>
+          <div key={key} className="staff-card question-summary-card" data-tone={countTones[key]}>
             <strong>{countLabels[key]}</strong><span>{counts[key]}</span>
           </div>,
         )}</div>
@@ -91,19 +94,17 @@ export default function EvaluationQueue({ csrf, permissions }: { csrf: string; p
       </details>
       <section className="staff-card question-panel">
         <h2>Evaluation queue</h2>
-        <form onSubmit={filter} className="question-filters">
-          <div className="question-grid">
-            <label>Search evaluations<input type="search" maxLength={200} value={filters.search} placeholder="Candidate, employee ID, or exam"
-              onChange={event => setFilters({ ...filters, search: event.target.value })} /></label>
-            <label>Category<select value={filters.category} onChange={event => setFilters({ ...filters, category: event.target.value })}>
-              <option value="">All categories</option>
-              {categories.map(category => <option key={category.code} value={category.code}>{category.code}</option>)}
-            </select></label>
-            <label>Status<select value={filters.status} onChange={event => setFilters({ ...filters, status: event.target.value })}>
-              <option value="">All statuses</option>
-              {Object.entries(evaluationStatuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-            </select></label>
-          </div>
+        <form onSubmit={filter} className="question-filters evaluation-filter-form">
+          <label>Search evaluations<input type="search" maxLength={200} value={filters.search} placeholder="Candidate, employee ID, or exam"
+            onChange={event => setFilters({ ...filters, search: event.target.value })} /></label>
+          <label>Category<select value={filters.category} onChange={event => setFilters({ ...filters, category: event.target.value })}>
+            <option value="">All categories</option>
+            {categories.map(category => <option key={category.code} value={category.code}>{category.code}</option>)}
+          </select></label>
+          <label>Status<select value={filters.status} onChange={event => setFilters({ ...filters, status: event.target.value })}>
+            <option value="">All statuses</option>
+            {Object.entries(evaluationStatuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select></label>
           <div className="question-actions">
             <button className="staff-primary">Apply filters</button>
             <button className="secondary-button" type="button" onClick={() => {
