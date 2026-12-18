@@ -4,6 +4,12 @@ import type { Dashboard } from "./StaffPortal";
 
 type Department = { id: number; code: string; label: string; default_passing_score: string; is_archived: boolean };
 
+function displayLabel({ code, label }: Department) {
+  const prefix = label.slice(0, code.length);
+  if (prefix.toLowerCase() !== code.toLowerCase()) return label;
+  return label.slice(code.length).replace(/^\s*[-–—]\s*/, "") || label;
+}
+
 export default function StaffDepartments({ dashboard, counts }: { dashboard: Dashboard; counts?: Record<string, number> }) {
   const [rows, setRows] = useState<Department[]>([]);
   const [editing, setEditing] = useState<Department | null>();
@@ -53,11 +59,16 @@ export default function StaffDepartments({ dashboard, counts }: { dashboard: Das
     {error && editing === undefined && <p className="form-error" role="alert">{error}</p>}
     {loading && <p role="status">Loading categories…</p>}
     <ul className="staff-departments">{rows.map(row => <li key={row.id}>
-      <span className="staff-status">{row.code}</span><span>{row.label}</span>
-      {row.is_archived && <span className="staff-status">Archived</span>}
-      {counts && <small>{counts[row.code] ?? 0} questions</small>}
-      {permissions.change && <button type="button" className="secondary-button"
-        aria-label={`Edit ${row.code}`} onClick={() => { setError(""); setEditing(row); }}>Edit</button>}
+      <span className="staff-status staff-department-code">{row.code}</span>
+      <span className="staff-department-name">
+        <span className="staff-department-code-text">{row.code} - </span>{displayLabel(row)}
+        {row.is_archived && <span className="staff-status">Archived</span>}
+      </span>
+      <div className="staff-department-actions">
+        {counts && <small>{counts[row.code] ?? 0} questions</small>}
+        {permissions.change && <button type="button" className="secondary-button"
+          aria-label={`Edit ${row.code}`} onClick={() => { setError(""); setEditing(row); }}>Edit</button>}
+      </div>
     </li>)}</ul>
     {editing !== undefined && <dialog ref={dialog} className="staff-card staff-modal" onClose={() => setEditing(undefined)}>
       <h2>{editing ? "Edit category" : "Add category"}</h2>

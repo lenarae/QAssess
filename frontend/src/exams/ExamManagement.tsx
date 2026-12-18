@@ -164,19 +164,17 @@ export default function ExamManagement({ csrfToken, permissions }: {
       {loadError && <p className="form-error" role="alert">{loadError}</p>}
       {permissions.view && <section className="staff-card question-panel" aria-labelledby="exams-heading">
         <h2 id="exams-heading">Exams</h2>
-        <form onSubmit={applyFilters} className="question-filters">
-          <div className="question-grid">
-            <label>Search exams<input type="search" maxLength={200} value={filter.search} placeholder="Search title or description"
-              onChange={event => setFilter({ ...filter, search: event.target.value })} /></label>
-            <label>Category<select value={filter.category} onChange={event => setFilter({ ...filter, category: event.target.value })}>
-              <option value="">All categories</option>
-              {categories.map(category => <option key={category.code} value={category.code}>{category.code}</option>)}
-            </select></label>
-            <label>Status<select value={filter.status} onChange={event => setFilter({ ...filter, status: event.target.value })}>
-              <option value="">All statuses</option>
-              {Object.entries(EXAM_STATUSES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-            </select></label>
-          </div>
+        <form onSubmit={applyFilters} className="question-filters exam-filter-form">
+          <label>Search exams<input type="search" maxLength={200} value={filter.search} placeholder="Search title or description"
+            onChange={event => setFilter({ ...filter, search: event.target.value })} /></label>
+          <label>Category<select value={filter.category} onChange={event => setFilter({ ...filter, category: event.target.value })}>
+            <option value="">All categories</option>
+            {categories.map(category => <option key={category.code} value={category.code}>{category.code}</option>)}
+          </select></label>
+          <label>Status<select value={filter.status} onChange={event => setFilter({ ...filter, status: event.target.value })}>
+            <option value="">All statuses</option>
+            {Object.entries(EXAM_STATUSES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select></label>
           <div className="question-actions">
             <button type="submit" className="staff-primary">Apply filters</button>
             <button type="button" className="secondary-button" onClick={() => { setFilter(defaultFilters); setQuery(defaultFilters); setPage(1); }}>Clear</button>

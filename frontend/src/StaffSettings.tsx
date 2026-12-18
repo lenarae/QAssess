@@ -17,6 +17,8 @@ export default function StaffSettings({ csrf, onSaved, theme, toggleTheme, onAva
   const [categories, setCategories] = useState<Category[]>([]);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [credentialNotice, setCredentialNotice] = useState("");
+  const [credentialError, setCredentialError] = useState("");
   const [codes, setCodes] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const headers = { "Content-Type": "application/json", "X-CSRFToken": csrf };
@@ -67,31 +69,34 @@ export default function StaffSettings({ csrf, onSaved, theme, toggleTheme, onAva
     if (busy) return;
     const form = event.currentTarget;
     const data = Object.fromEntries(new FormData(form));
-    const action = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value");
+    const submitter = event.nativeEvent instanceof SubmitEvent ? event.nativeEvent.submitter : null;
+    const action = submitter instanceof HTMLButtonElement ? submitter.value : "password";
     const replace = action === "recovery";
     const disable = action === "disable";
     if (!replace && !disable && (!data.new_password || data.new_password !== data.confirm_password)) {
-      setError("Enter and confirm the same new password."); return;
+      setCredentialNotice("");
+      setCredentialError("Enter and confirm the same new password.");
+      return;
     }
     if (replace && !window.confirm("Replace all existing recovery codes?")) return;
     if (disable && !window.confirm("Turn off two-factor authentication and invalidate your recovery codes?")) return;
     if (replace || disable) delete data.new_password;
     delete data.confirm_password;
     if (!data.code) delete data.code;
-    setBusy(true); setError(""); setNotice(""); setCodes([]);
+    setBusy(true); setError(""); setNotice(""); setCredentialError(""); setCredentialNotice(""); setCodes([]);
     try {
       const result = await request<{ detail?: string; recovery_codes?: string[]; mfa_enabled?: boolean }>("/api/staff/settings/credentials/", {
         method: "POST", headers, body: JSON.stringify(disable ? { ...data, disable_mfa: true } : data),
       });
       form.reset();
-      setNotice(result.detail ?? "Recovery codes replaced. Save them now.");
+      setCredentialNotice(result.detail ?? "Recovery codes replaced. Save them now.");
       setCodes(result.recovery_codes ?? []);
       if (result.mfa_enabled === false) setProfile(previous => previous && { ...previous, mfa_enabled: false });
-    } catch (failure) { setError(message(failure)); }
+    } catch (failure) { setCredentialError(message(failure)); }
     finally { setBusy(false); }
   }
 
-  return <div className="question-bank">
+  return <div className="question-bank staff-settings-page">
     {notice && <p className="question-notice" role="status">{notice}</p>}
     {error && <p className="form-error" role="alert">{error}</p>}
     {!profile && !error && <p role="status">Loading settings…</p>}
@@ -101,11 +106,11 @@ export default function StaffSettings({ csrf, onSaved, theme, toggleTheme, onAva
         <a href="#security">Password and security</a><a href="#appearance">Notifications and appearance</a>
       </nav>
       <div className="staff-settings-panels">
-      <section className="staff-card question-panel" id="profile">
+      <section className="staff-card question-panel staff-settings-profile" id="profile">
         <h2>Profile details</h2>
         <div className="question-actions staff-profile-photo">
           {profile.avatar && <img className="staff-avatar" src={profile.avatar} alt="Profile photo" />}
-          <label>Change photo<input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy}
+          <label className="staff-settings-photo-picker">Change photo<input className="staff-settings-photo-input" type="file" accept="image/png,image/jpeg,image/webp" disabled={busy}
             onChange={event => { const file = event.target.files?.[0]; if (file) void saveAvatar(file); }} /></label>
           {profile.avatar && <button className="secondary-button" disabled={busy} type="button" onClick={() => void saveAvatar()}>Remove photo</button>}
         </div>
@@ -128,12 +133,14 @@ export default function StaffSettings({ csrf, onSaved, theme, toggleTheme, onAva
               })} /> {category.label}
             </label>)}
           </fieldset>
-          <div><button className="staff-primary" disabled={busy}>Save settings</button></div>
+          <div className="staff-settings-save"><button className="staff-primary" disabled={busy}>Save settings</button></div>
         </form>
       </section>
       <div className="staff-settings-bottom">
-      <section className="staff-card question-panel" id="security">
+      <section className="staff-card question-panel staff-settings-security" id="security">
         <h2>Password and two-factor authentication</h2>
+        {credentialNotice && <p className="question-notice" role="status">{credentialNotice}</p>}
+        {credentialError && <p className="form-error" role="alert">{credentialError}</p>}
         <p>{profile.mfa_enabled ? "An authenticator is enrolled." : "Contact your QAssess operator to enroll an authenticator."}</p>
         {profile.mfa_enabled && <p>Contact your QAssess operator if you need to replace your authenticator.</p>}
         <form onSubmit={changeCredentials}>
@@ -144,15 +151,15 @@ export default function StaffSettings({ csrf, onSaved, theme, toggleTheme, onAva
             {profile.mfa_enabled && <label>Authenticator code<input name="code" required pattern="[0-9]{6}" inputMode="numeric" autoComplete="one-time-code" /></label>}
           </div>
           <div className="question-actions">
-            <button className="staff-primary" disabled={busy} value="password">Change password</button>
-            {profile.mfa_enabled && <button className="secondary-button" disabled={busy} value="recovery">Replace recovery codes</button>}
+            <button type="submit" className="staff-primary" disabled={busy} value="password">Change password</button>
+            {profile.mfa_enabled && <button type="submit" className="secondary-button" disabled={busy} value="recovery">Replace recovery codes</button>}
             {profile.mfa_enabled && !profile.mfa_required && <button className="secondary-button" type="submit"
               disabled={busy} value="disable" role="switch" aria-checked="true">Two-factor authentication on</button>}
           </div>
         </form>
         {!!codes.length && <div><h3>Save these one-time recovery codes</h3><ul>{codes.map(code => <li key={code}><code>{code}</code></li>)}</ul></div>}
       </section>
-      <section className="staff-card question-panel" id="appearance">
+      <section className="staff-card question-panel staff-settings-appearance" id="appearance">
         <h2>Notifications and appearance</h2>
         <form onSubmit={save}>
           {([
@@ -162,9 +169,9 @@ export default function StaffSettings({ csrf, onSaved, theme, toggleTheme, onAva
           ] as const).map(([key, label]) => <label className="question-check" key={key}>
             <input type="checkbox" checked={profile[key]} onChange={event => setProfile({ ...profile, [key]: event.target.checked })} /> {label}
           </label>)}
-          <button className="secondary-button staff-theme-switch" type="button" role="switch"
+          <button className="secondary-button staff-theme-switch staff-settings-theme" type="button" role="switch"
             aria-checked={theme === "dark"} onClick={toggleTheme}>Dark Mode <span className="staff-switch-track" aria-hidden="true" /></button>
-          <div><button className="staff-primary" disabled={busy}>Save preferences</button></div>
+          <div className="staff-settings-save"><button className="staff-primary" disabled={busy}>Save preferences</button></div>
         </form>
       </section></div></div></div>}
   </div>;

@@ -1,6 +1,9 @@
-.report-bar { display: grid; grid-template-columns: 5rem minmax(0, 24rem) 5rem; align-items: center; gap: 12px; margin: 8px 0; }
-.report-bar meter { width: 100%; height: 18px; }
 .report-trend { width: min(100%, 700px); display: block; }
+.category-summary-table-wrap { width: 100%; max-width: 100%; overflow-x: hidden; }
+.staff-shell .question-bank .category-summary-table { width: 100%; max-width: 100%; table-layout: fixed; font-size: 12px; }
+.staff-shell .question-bank .category-summary-table :is(th, td) {
+  min-width: 0; max-width: none; padding: 8px 5px; overflow-wrap: anywhere; white-space: normal;
+}
 .report-trend line { stroke: #dce6ed; }
 .report-trend text { fill: #425b72; font-size: 11px; }
 .report-trend polyline { stroke: #086ea9; fill: none; stroke-width: 2.5; }
@@ -8,3 +11,27 @@
 .report-table td:last-child { min-width: 110px; }
 .report-jobs { padding: 0; list-style: none; }
 .report-jobs li { display: flex; flex-wrap: wrap; gap: 12px; padding: 10px 0; border-bottom: 1px solid #dce6ed; }
+
+@media (max-width: 700px) {
+  .staff-shell .question-bank .category-summary-table,
+  .staff-shell .question-bank .category-summary-table tbody,
+  .staff-shell .question-bank .category-summary-table tr,
+  .staff-shell .question-bank .category-summary-table td { display: block; width: 100%; }
+  .staff-shell .question-bank .category-summary-table thead {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+  }
+  .staff-shell .question-bank .category-summary-table tbody tr {
+    margin-bottom: 12px; padding: 8px 12px;
+    border: 1px solid var(--staff-border); border-radius: 8px;
+  }
+  .staff-shell .question-bank .category-summary-table td { border-bottom: 1px solid var(--staff-border); }
+  .staff-shell .question-bank .category-summary-table td:first-child { font-weight: 700; font-size: 14px; }
+  .staff-shell .question-bank .category-summary-table td:not(:first-child) {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: start;
+  }
+  .staff-shell .question-bank .category-summary-table td:not(:first-child)::before {
+    content: attr(data-label); color: var(--staff-muted); font-weight: 600;
+  }
+  .staff-shell .question-bank .category-summary-table td:last-child { border-bottom: 0; }
+}
